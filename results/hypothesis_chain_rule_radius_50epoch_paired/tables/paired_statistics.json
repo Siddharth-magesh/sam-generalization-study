@@ -1,0 +1,21 @@
+{
+  "complete": true,
+  "contrasts": {
+    "test_cr_minus_sam_pp": {
+      "ci95_high": 0.6711095067463505,
+      "ci95_low": -0.6311095067463514,
+      "mean": 0.019999999999999574,
+      "n": 3,
+      "sd": 0.26210684844162313,
+      "se": 0.15132745950421556
+    }
+  },
+  "expected_seeds": [
+    1,
+    2,
+    3
+  ],
+  "interval": "paired 95% Student-t, limited seed count",
+  "rho": 0.05,
+  "units": "percentage points"
+}

@@ -1,0 +1,22 @@
+{
+  "augmentation": "horizontal flip, reflect pad 4, uniform 32x32 crop; NumPy epoch-seeded",
+  "dataset": "cifar10:3.0.2",
+  "diagnostic_size": 256,
+  "mean": [
+    0.4912480660233045,
+    0.4821382571657413,
+    0.44657351349747404
+  ],
+  "normalization": "training-subset population channel mean/std",
+  "official_train_sha256": "de63abfe6ecf48e46f3c4af74fb4c372b03a47b3dd36c509085741fe7e17d778",
+  "smoke": false,
+  "split_seed": 2026,
+  "split_sha256": "e01beddbadb9b21d8db63bb8294123a19591a7b5da5685779a9639f123b85126",
+  "std": [
+    0.2469725660691915,
+    0.24334232194402994,
+    0.26154694321934907
+  ],
+  "training_size": 45000,
+  "validation_size": 5000
+}

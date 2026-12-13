@@ -1,0 +1,7 @@
+method,phase,rho,run,seed,status,step,test_status,test_step,test_time,time
+cr,paired,0.05,paired_cr_rho-0.05_seed-1,1,complete,8750,complete,8750,2026-12-13T19:55:37Z,2026-12-13T07:53:01Z
+cr,paired,0.05,paired_cr_rho-0.05_seed-2,2,complete,8750,complete,8750,2026-12-13T19:56:56Z,2026-12-13T13:52:32Z
+cr,paired,0.05,paired_cr_rho-0.05_seed-3,3,complete,8750,complete,8750,2026-12-13T19:58:18Z,2026-12-13T19:54:18Z
+sam,paired,0.05,paired_sam_rho-0.05_seed-1,1,complete,8750,complete,8750,2026-12-13T19:54:58Z,2026-12-13T04:10:11Z
+sam,paired,0.05,paired_sam_rho-0.05_seed-2,2,complete,8750,complete,8750,2026-12-13T19:56:17Z,2026-12-13T10:09:22Z
+sam,paired,0.05,paired_sam_rho-0.05_seed-3,3,complete,8750,complete,8750,2026-12-13T19:57:36Z,2026-12-13T16:08:36Z

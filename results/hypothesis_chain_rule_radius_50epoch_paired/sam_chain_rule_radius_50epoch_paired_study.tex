@@ -1,0 +1,98 @@
+\documentclass[11pt]{article}
+\usepackage[margin=.85in]{geometry}
+\usepackage{amsmath,booktabs,graphicx,float,microtype}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\plot}[3]{\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/#1.pdf}
+\caption{#2}\label{#3}\end{figure}}
+\begin{document}
+\begin{center}
+{\LARGE SAM and Chain-Rule-Corrected SAM}\\[5pt]
+{\large Paired 50-Epoch Study at a Fixed Radius}\\[4pt]
+CIFAR-10 / WideResNet-28-10 / December 13, 2026
+\end{center}
+
+\section{Design and final results}
+The exploratory seed-0 study observed a 0.17 percentage-point test-error gap at \(\rho=0.05\).
+We repeated that fixed-radius comparison at seeds 1, 2 and 3 to estimate the variability across training runs.
+Each pair shared initialization, data order and augmentation. The 45,000/5,000 stratified train/validation split
+matched the recorded split for seed 0. All six runs used 50 epochs, batch size 256 with eight logical groups
+of 32, Nesterov momentum 0.9, cosine decay from 0.1, L2 coefficient \(5\times10^{-4}\), and gradient
+clipping at norm 5. They each completed 8,750 optimizer updates. The final checkpoints and evaluation inputs
+were frozen before evaluating the official 10,000 test images.
+
+\begin{table}[H]\centering
+\begin{tabular}{crrrrr}\toprule
+ & \multicolumn{2}{c}{Validation error (\%)} & \multicolumn{2}{c}{Test error (\%)} & Test gap \\
+Seed & SAM & CR-SAM & SAM & CR-SAM & (points) \\\midrule
+1 & 4.24 & 4.34 & 4.40 & 4.35 & $-0.05$ \\
+2 & 4.20 & 4.28 & 4.07 & 4.38 & $+0.31$ \\
+3 & 4.32 & 4.20 & 4.42 & 4.22 & $-0.20$ \\\midrule
+Mean & 4.253 & 4.273 & 4.297 & 4.317 & $+0.02$ \\\bottomrule
+\end{tabular}
+\caption{Final epoch-50 errors. Test gap is CR-SAM minus SAM within each seed.}
+\label{tab:endpoint}
+\end{table}
+
+\plot{paired_test}{Final test errors and their within-seed differences. The interval is a paired Student-\(t\) interval across three training seeds.}{fig:paired}
+
+The mean test gap was \(+0.02\) points, with sample standard deviation \(0.262\) and a 95\% interval
+of \([-0.63,+0.67]\) points. The sign varied across seeds. This interval leaves both a benefit and a
+disadvantage compatible with the results, and the study did not specify an equivalence margin.
+
+\clearpage
+\section{Learning and diagnostic measurements}
+\plot{learning}{Validation error over epochs 20--50 (left) and unaugmented training loss over all epochs (right). Line styles identify seed within each method.}{fig:learning}
+The late validation curves overlap and their order changes. The final validation gaps are
+\(+0.10\), \(+0.08\) and \(-0.12\) points, while the final test gaps are \(-0.05\), \(+0.31\)
+and \(-0.20\) points. The plotted trajectories describe training dynamics. All endpoint comparisons use epoch 50.
+
+\plot{diagnostics}{Left: cosine between the two raw directions evaluated at the same checkpoint. Center and right: epoch-50 geometry at matched training radius.}{fig:diag}
+The directions agree closely early in training. Their epoch-50 cosines range from 0.863 to 0.944 across
+all six trajectories. All 36 sampled derivative checks passed. The maximum relative discrepancy
+against direct differentiation was \(2.1775\times10^{-4}\), below the \(10^{-3}\) tolerance, and the
+stop-gradient check gave zero discrepancy at every sampled checkpoint.
+
+Under a common diagnostic radius of 0.05, each CR-SAM endpoint had a higher sharpness lower bound and
+larger algebraic Ritz estimate than its paired SAM endpoint. The sharpness ranges were 0.0335--0.0498
+for SAM and 0.0803--0.1607 for CR-SAM. These are approximate, subset-based measurements with frozen
+BatchNorm. Test error still favored CR-SAM on two of the three seeds, so the geometry ordering did
+not determine test-error ordering.
+
+\clearpage
+\section{Cost and interpretation}
+\begin{table}[H]\centering
+\begin{tabular}{lrr}\toprule
+Mean recorded time per run (hours) & SAM & CR-SAM \\\midrule
+Steady training & 1.314 & 2.726 \\
+First-step compilation and execution & 0.083 & 0.128 \\
+Scheduled diagnostics & 0.420 & 0.416 \\\bottomrule
+\end{tabular}
+\caption{Mean over three completed runs per method on one NVIDIA A100 40 GB. These are selected components, with exact times in the results table.}
+\label{tab:time}
+\end{table}
+
+CR-SAM took \(2.07\times\) as much steady training time as SAM at \(\rho=0.05\).
+Recorded worker attempts totaled 18.07 hours across the six runs and their test evaluations.
+The launcher recorded 72 scheduled checkpoint-boundary restarts that isolate training from diagnostic GPU
+memory use. There were zero unexpected worker exits. Checkpoint hashes for all six final models matched the
+training summaries and the test records after download.
+
+\textbf{What this adds to the original study.}
+The seed-0 sweep found that neither smaller CR-SAM radius improved its final validation error.
+Here the direction of the test-error gap changes across fresh seeds even though the training setup and
+radius stay fixed. The angle between update directions, estimated local geometry and training cost
+show differences between the methods. The predictive results leave the direction and size of the mean
+test-error effect uncertain. These new runs quantify variability at \(\rho=0.05\). Assessing a
+method-by-radius interaction would require matched comparisons at additional radii.
+
+\section{Evidence and reproduction}
+Training revision \texttt{ed76ef9} ran the \texttt{paired50} workflow with
+\texttt{focused50.json}. The raw run directory is \texttt{hypothesis-paired50-seeds123}.
+The tables alongside this report include the protocol, recorded dataset and split metadata, frozen evaluation inputs,
+worker events, full per-run measurements and paired statistics. The figure script reads the archived
+CSV/JSON outputs and checks their recorded file hashes before exporting the figures. The seed-0
+study remains exploratory context and was excluded from the paired statistics.
+\end{document}

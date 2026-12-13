@@ -1,0 +1,9 @@
+{
+  "all_finished_attempt_wall_seconds": 65045.03569413496,
+  "completed_diagnostic_seconds": 9025.225987866976,
+  "completed_pilot_core_seconds": 0,
+  "completed_pilot_diagnostic_seconds": 0,
+  "completed_test_evaluation_seconds": 67.91924182199728,
+  "completed_training_core_seconds": 45899.444731048534,
+  "note": "Completed accepted steps only; per-attempt events and logs retain failed/replayed work."
+}

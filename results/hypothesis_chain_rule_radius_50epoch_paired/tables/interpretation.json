@@ -1,0 +1,5 @@
+{
+  "epochs": 50,
+  "note": "Prespecified shared radius; quantify variation across the three fresh training seeds.",
+  "scope": "Paired 50-epoch comparison of SAM and CR-SAM at fixed radius 0.05, using fresh seeds 1, 2 and 3."
+}

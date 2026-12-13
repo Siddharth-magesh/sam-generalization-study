@@ -15,6 +15,7 @@ experimental_results/
 # Publish completed study reports; keep raw experiments excluded.
 !results/hypothesis_chain_rule_radius_2epoch/
 !results/hypothesis_chain_rule_radius_50epoch/
+!results/hypothesis_chain_rule_radius_50epoch_paired/
 results/**/*.log
 results/**/*.aux
 results/**/*.out

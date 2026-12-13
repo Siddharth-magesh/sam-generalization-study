@@ -1,0 +1,18 @@
+{
+  "frozen": "2026-12-13T19:54:24Z",
+  "protocol_hash": "cf264f734dc80fea7b76634e4b5b4c74969c9e02b51718c70a570dfe761b2e2d",
+  "radius": 0.05,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "training_summary_hashes": {
+    "paired_cr_rho-0.05_seed-1": "1becec27cbfeb261d8b00dda0d8b52641b6a35dccebc345345d671f3c5b2487e",
+    "paired_cr_rho-0.05_seed-2": "dc2a5c7f37e2cc6fd6b689014b9a1122e036e0a8b90cb031592f0e0b9d5e8e09",
+    "paired_cr_rho-0.05_seed-3": "9931a0f984dc086fe8e6694c9256bc39c170366c1f809d3a8d52df76d892a2eb",
+    "paired_sam_rho-0.05_seed-1": "808c4445fbd3a09c21ae3e05b4cd9570a4f1cb36f78c9b8a949b4e7be25777be",
+    "paired_sam_rho-0.05_seed-2": "fe8301ddf7bca8ee0e26a70e92223e61e41f19b6d825ded98656ac801c6399fb",
+    "paired_sam_rho-0.05_seed-3": "f5178290897e0c92de819c7bdbbc3d39779cf9c33b6b75896e9ef86aebdea095"
+  }
+}
