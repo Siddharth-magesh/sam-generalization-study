@@ -12,6 +12,7 @@ import zipfile
 
 from .artifacts import (ROOT, append_json, atomic_bytes, bundle, digest, file_hash, git_info, now, read_json,
                         snapshot, sources, study_lock, write_json)
+from .focused import DEFERRED_TEST_WORKFLOWS
 
 
 def validate(config):
@@ -89,7 +90,7 @@ def check_sources(output, protocol, accept_repair=False):
 
 def initialize_study(args):
     config = read_json(args.config)
-    focused = args.phase == 'focused'
+    workflow = args.phase if args.phase in DEFERRED_TEST_WORKFLOWS else None
     if args.epochs is not None:
         if args.phase != 'smoke':
             raise ValueError('--epochs is a smoke override only; edit the frozen config for a new study.')
@@ -103,22 +104,24 @@ def initialize_study(args):
         config['lanczos_steps'] = 3
         config['diagnostic_radii'] = [0.005, 0.01, 0.05]
     validate(config)
-    if focused:
+    if workflow:
         from .focused import validate as validate_focused
         validate_focused(config)
+    if workflow == 'paired50' and config['confirm_seeds'] != [1, 2, 3]:
+        raise ValueError('The paired 50-epoch study requires seeds 1, 2 and 3.')
     output = Path(args.output)
     path = output / 'protocol.json'
     current_sources = sources()
     if path.exists():
         protocol = read_json(path)
-        check_sources(output, protocol, args.accept_operational_repair)
-        if focused != (protocol.get('workflow') == 'focused'):
+        if workflow != protocol.get('workflow'):
             raise RuntimeError('Study workflow differs; use its original command or a fresh output directory.')
-        if args.phase in ('all', 'pilot', 'smoke', 'focused') and (config != protocol['config'] or
+        check_sources(output, protocol, args.accept_operational_repair)
+        if args.phase in ('all', 'pilot', 'smoke', *DEFERRED_TEST_WORKFLOWS) and (config != protocol['config'] or
                                                protocol['smoke'] != (args.phase == 'smoke')):
             raise RuntimeError('Configuration changed; use a new study directory.')
         return protocol
-    if args.phase not in ('all', 'pilot', 'smoke', 'focused'):
+    if args.phase not in ('all', 'pilot', 'smoke', *DEFERRED_TEST_WORKFLOWS):
         raise RuntimeError('Start the pilot before freezing or confirming.')
     if output.exists() and any(p.name != '.study.lock' for p in output.iterdir()):
         raise RuntimeError('Output contains files without a protocol; choose a fresh study directory.')
@@ -129,10 +132,16 @@ def initialize_study(args):
         smoke=args.phase == 'smoke', selection_rule=['final validation error', 'final validation loss', 'smaller rho'],
         incomplete_batch='drop training remainder, mask evaluation padding',
         numerical_failure='stop study; no exclusion or automatic fallback', git=git_info())
-    if focused:
+    if workflow == 'focused':
         from .focused import SCOPE
         protocol.update(schema_version=3, workflow='focused', scope=SCOPE,
                         test_policy='Evaluate all final checkpoints only after CR selection and matched SAM training.')
+    elif workflow == 'paired50':
+        from .focused import PAIRED_SCOPE, paired_jobs
+        protocol.update(schema_version=3, workflow=workflow, scope=PAIRED_SCOPE,
+                        planned_runs=[run_id('paired', *job) for job in paired_jobs(config)],
+                        selection_rule=['Fixed radius 0.05 for both methods before training'],
+                        test_policy='Evaluate final checkpoints only after all six paired training runs finish.')
     if args.deadline_from:
         previous = read_json(Path(args.deadline_from) / 'protocol.json')
         protocol['deadline_unix'] = min(protocol['deadline_unix'], previous['deadline_unix'])
@@ -178,6 +187,11 @@ def freeze(output, protocol):
 
 def jobs(phase, protocol, output):
     config = protocol['config']
+    if protocol.get('workflow') == 'paired50':
+        from .focused import paired_jobs
+        if phase != 'paired':
+            raise ValueError('Unsupported phase for the paired 50-epoch study: ' + phase)
+        return paired_jobs(config)
     if protocol.get('workflow') == 'focused':
         from .focused import initial_jobs, matched_jobs
         if phase == 'pilot':
@@ -212,7 +226,7 @@ def launch(args, protocol, evaluate_only=False):
             print('Skipping complete test evaluation:', name, flush=True)
             continue
         if not evaluate_only and (run / 'status.json').exists() and read_json(run / 'status.json')['status'] == 'complete':
-            if protocol.get('workflow') == 'focused':
+            if protocol.get('workflow') in DEFERRED_TEST_WORKFLOWS:
                 from .focused import completed
                 completed(output, protocol, phase, (method, rho, seed))
             print('Skipping complete run:', name, flush=True)
@@ -288,7 +302,8 @@ def launch(args, protocol, evaluate_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description='Controlled legacy-JAX SAM radius experiment.')
-    parser.add_argument('phase', choices=['all', 'pilot', 'freeze', 'confirm', 'smoke', 'focused', 'report', 'bundle'])
+    parser.add_argument('phase', choices=['all', 'pilot', 'freeze', 'confirm', 'smoke', 'report', 'bundle',
+                                         *DEFERRED_TEST_WORKFLOWS])
     parser.add_argument('--output')
     parser.add_argument('--data-dir', default=os.environ.get('TFDS_DATA_DIR', 'data/tensorflow_datasets'))
     parser.add_argument('--config')
@@ -298,8 +313,11 @@ def main():
     parser.add_argument('--accept-operational-repair', action='store_true',
                         help='Record the reviewed process-isolation repair for the existing focused study.')
     args = parser.parse_args()
-    args.config = args.config or str(Path(__file__).with_name('focused50.json' if args.phase == 'focused' else 'config.json'))
-    args.output = args.output or ('results/hypothesis-focused50-seed0' if args.phase == 'focused' else 'results/hypothesis')
+    config_name = 'focused50.json' if args.phase in DEFERRED_TEST_WORKFLOWS else 'config.json'
+    args.config = args.config or str(Path(__file__).with_name(config_name))
+    default_outputs = {'focused': 'results/hypothesis-focused50-seed0',
+                       'paired50': 'results/hypothesis-paired50-seeds123'}
+    args.output = args.output or default_outputs.get(args.phase, 'results/hypothesis')
     args.output = str(Path(args.output).resolve())
     args.data_dir = str(Path(args.data_dir).resolve())
     output = Path(args.output)
@@ -321,6 +339,12 @@ def main():
                 print(freeze_focused(output, protocol), flush=True)
                 args.phase = 'matched'
                 launch(args, protocol)
+                launch(args, protocol, evaluate_only=True)
+            elif args.phase == 'paired50':
+                from .focused import freeze_paired
+                args.phase = 'paired'
+                launch(args, protocol)
+                print(freeze_paired(output, protocol), flush=True)
                 launch(args, protocol, evaluate_only=True)
             elif args.phase == 'all':
                 args.phase = 'pilot'

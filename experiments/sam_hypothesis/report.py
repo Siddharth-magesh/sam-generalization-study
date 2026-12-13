@@ -7,6 +7,7 @@ import numpy as np
 from scipy.stats import t
 
 from .artifacts import read_json, read_rows, write_csv, write_json
+from .focused import DEFERRED_TEST_WORKFLOWS
 
 
 def flatten(value, prefix=''):
@@ -42,8 +43,10 @@ def statistics(values):
 def paired_analysis(output, summaries, protocol):
     if not (output / 'selection.json').exists():
         return {}
-    selected = read_json(output / 'selection.json')['selected']
     config = protocol['config']
+    if protocol.get('workflow') == 'paired50':
+        return fixed_radius_analysis(output, summaries, config)
+    selected = read_json(output / 'selection.json')['selected']
     if protocol.get('workflow') == 'focused':
         lookup = {(s['method'], s['rho']): s for s in summaries}
         rows = []
@@ -92,6 +95,32 @@ def paired_analysis(output, summaries, protocol):
     return result
 
 
+def fixed_radius_analysis(output, summaries, config):
+    rho, seeds = config['reference_radius'], config['confirm_seeds']
+    lookup = {(s['seed'], s['method']): s for s in summaries if s['phase'] == 'paired' and s['rho'] == rho}
+    rows = []
+    for seed in seeds:
+        row = dict(seed=seed, rho=rho)
+        for split in ('validation', 'test'):
+            for method in ('sam', 'cr'):
+                metrics = lookup.get((seed, method), {}).get(split)
+                if metrics is not None:
+                    row[split + '_' + method + '_error_pct'] = metrics['error_pct']
+            sam = row.get(split + '_sam_error_pct')
+            cr = row.get(split + '_cr_error_pct')
+            if sam is not None and cr is not None:
+                row[split + '_cr_minus_sam_pp'] = cr - sam
+        rows.append(row)
+    key = 'test_cr_minus_sam_pp'
+    complete = all(key in row for row in rows)
+    contrasts = {key: statistics([row[key] for row in rows])} if complete else {}
+    result = dict(complete=complete, expected_seeds=seeds, rho=rho, contrasts=contrasts,
+                  units='percentage points', interval='paired 95% Student-t, limited seed count')
+    write_csv(output / 'report' / 'paired_seeds.csv', rows)
+    write_json(output / 'report' / 'paired_statistics.json', result)
+    return result
+
+
 def create_report(output):
     output = Path(output)
     protocol = read_json(output / 'protocol.json') if (output / 'protocol.json').exists() else None
@@ -127,7 +156,7 @@ def create_report(output):
                 ritz.append(dict(metadata, epoch=record['geometry']['epoch'], index=index, eigenvalue=value))
         if status['status'] == 'complete' and (run / 'summary.json').exists():
             summary = read_json(run / 'summary.json')
-            if protocol and protocol.get('workflow') == 'focused':
+            if protocol and protocol.get('workflow') in DEFERRED_TEST_WORKFLOWS:
                 from .focused import read_test
                 test = read_test(output, protocol, run)
                 if test is not None:
@@ -146,17 +175,22 @@ def create_report(output):
         note=('Exploratory seed-0 CR radius selection; matched SAM is not an independent radius search. '
               'Report boundary selections and do not infer multi-seed significance.'
               if protocol.get('workflow') == 'focused' else
+              'Prespecified shared radius; quantify variation across the three fresh training seeds.'
+              if protocol.get('workflow') == 'paired50' else
               'Radius selection and paired contrasts apply only to this training horizon. '
               'Incomplete seeds, boundary selections, and wide intervals must be reported.')))
     paired = paired_analysis(output, summaries, protocol)
     if paired.get('complete'):
         fig, ax = plt.subplots(figsize=(7, 4))
-        labels = ['delta_shared', 'delta_selected', 'gap_reduction']
+        labels = (['test_cr_minus_sam_pp'] if protocol.get('workflow') == 'paired50' else
+                  ['delta_shared', 'delta_selected', 'gap_reduction'])
         means = [paired['contrasts'][k]['mean'] for k in labels]
         errors = [paired['contrasts'][k]['ci95_high'] - paired['contrasts'][k]['mean'] for k in labels]
-        ax.errorbar(range(3), means, yerr=errors, fmt='o', capsize=5)
+        ax.errorbar(range(len(labels)), means, yerr=errors, fmt='o', capsize=5)
         ax.axhline(0, color='gray', linewidth=1)
-        ax.set(xticks=range(3), xticklabels=['Shared gap', 'Selected gap', 'Gap reduction'],
+        ticks = (['CR-SAM − SAM, ρ = 0.05'] if len(labels) == 1 else
+                 ['Shared gap', 'Selected gap', 'Gap reduction'])
+        ax.set(xticks=range(len(labels)), xticklabels=ticks,
                ylabel='Percentage points (paired 95% t interval)')
         save(fig, directory, 'paired_comparison')
     write_json(directory / 'costs.json', dict(

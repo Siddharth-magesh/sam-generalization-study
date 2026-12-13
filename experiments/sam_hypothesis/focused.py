@@ -5,6 +5,9 @@ from .artifacts import digest, file_hash, now, read_json, write_json
 
 SCOPE = ('Focused 50-epoch, seed-0 exploratory comparison of chain-rule correction and radius; '
          'not an equal-budget independent radius search or multi-seed confirmation.')
+PAIRED_SCOPE = ('Paired 50-epoch comparison of SAM and CR-SAM at fixed radius 0.05, '
+                'using fresh seeds 1, 2 and 3.')
+DEFERRED_TEST_WORKFLOWS = ('focused', 'paired50')
 
 
 def validate(config):
@@ -22,6 +25,11 @@ def initial_jobs(config):
         ('cr', rho, config['pilot_seed']) for rho in config['radii']]
 
 
+def paired_jobs(config):
+    return [(method, config['reference_radius'], seed)
+            for seed in config['confirm_seeds'] for method in ('sam', 'cr')]
+
+
 def completed(output, protocol, phase, job):
     from .study import run_id
     method, rho, seed = job
@@ -35,7 +43,7 @@ def completed(output, protocol, phase, job):
         epochs=config['epochs'], step=((50000 - config['validation_size']) // config['batch_size']) * config['epochs'],
         smoke=False)
     if any(summary.get(key) != value for key, value in expected.items()):
-        raise RuntimeError('Invalid focused training endpoint: ' + name)
+        raise RuntimeError('Invalid 50-epoch training endpoint: ' + name)
     if read_json(run / 'manifest.json')['identity']['protocol_hash'] != digest(protocol):
         raise RuntimeError('Training run belongs to another protocol: ' + name)
     validation = summary['validation']
@@ -81,9 +89,36 @@ def matched_jobs(output, protocol):
     return [('sam', selection['selected']['cr'], protocol['config']['pilot_seed'])]
 
 
+def freeze_paired(output, protocol):
+    from .study import run_id
+    config = protocol['config']
+    inputs = {}
+    for job in paired_jobs(config):
+        name, _ = completed(output, protocol, 'paired', job)
+        inputs[name] = file_hash(output / 'runs' / name / 'summary.json')
+    for seed in config['confirm_seeds']:
+        names = [run_id('paired', method, config['reference_radius'], seed) for method in ('sam', 'cr')]
+        hashes = [read_json(output / 'runs' / name / 'initialization.json')['params_sha256'] for name in names]
+        if hashes[0] != hashes[1]:
+            raise RuntimeError('Paired initialization differs for seed %d.' % seed)
+    result = dict(protocol_hash=digest(protocol), training_summary_hashes=inputs,
+                  radius=config['reference_radius'], seeds=config['confirm_seeds'], frozen=now())
+    path = output / 'selection.json'
+    if path.exists():
+        previous = read_json(path)
+        if any(previous.get(key) != value for key, value in result.items() if key != 'frozen'):
+            raise RuntimeError('Frozen paired evaluation inputs changed; refusing to continue.')
+        return previous
+    write_json(path, result)
+    return result
+
+
 def evaluation_jobs(output, protocol):
-    if protocol.get('workflow') != 'focused' or not (output / 'selection.json').exists():
-        raise RuntimeError('Focused test evaluation requires an already frozen selection.')
+    if protocol.get('workflow') not in DEFERRED_TEST_WORKFLOWS or not (output / 'selection.json').exists():
+        raise RuntimeError('Test evaluation requires a frozen 50-epoch evaluation plan.')
+    if protocol['workflow'] == 'paired50':
+        freeze_paired(output, protocol)
+        return [('paired', job) for job in paired_jobs(protocol['config'])]
     matched = matched_jobs(output, protocol)
     plan = [('pilot', job) for job in initial_jobs(protocol['config'])] + [('matched', job) for job in matched]
     initializations = set()

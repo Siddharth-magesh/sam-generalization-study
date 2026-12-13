@@ -41,6 +41,14 @@ Detach with Ctrl-b, then d. Reattach with `tmux attach -t sam-focused50`; monito
 
 Measured two-epoch A100 timings project roughly 13.6 GPU-hours for the initial four runs, or 15.7 with matched SAM, before startup/reporting and variability. Plan for 18-24 hours including deferred test restores; retain the persisted 48-hour elapsed-wall cap and 120-second termination grace. Test-worker attempt times are included in `events.jsonl`; per-run test evaluation time is exported separately. These are estimates, not a completed 50-epoch benchmark. The report bundle is `results/hypothesis-focused50-seed0-report.zip`; use the existing `bundle --output results/hypothesis-focused50-seed0 --include-checkpoints` command for a full backup. No automatic machine shutdown occurs.
 
+## Paired 50-epoch experiment
+
+Run `bash scripts/run_hypothesis.sh paired50 --config experiments/sam_hypothesis/focused50.json --output results/hypothesis-paired50-seeds123` inside tmux on JS2. Use the same legacy environment and CIFAR-10 dataset as the focused study. The workflow runs SAM then CR-SAM at radius 0.05 for each of seeds 1, 2 and 3. It uses the unchanged model, data split, augmentation, numerical settings, cosine schedule and diagnostic cadence. It checks that each pair has identical initial weights. The seed-0 pilot stays separate.
+
+The fixed run list is recorded before training. Once all six final checkpoints are complete, the launcher freezes their training-summary hashes and evaluates the official test set from those checkpoints. Resume with the same command and output path. The report includes per-seed validation and test error differences (CR-SAM minus SAM) and a mean, sample standard deviation and paired 95% Student-t interval after all three test pairs finish. This design measures variability at one shared radius.
+
+The earlier A100 runs took 2.33 worker-hours for SAM and 4.04 for CR-SAM at 0.05, which projects about 19 worker-hours for three pairs. Allow 20–24 hours for the full launch under similar conditions. The 48-hour elapsed wall deadline remains in effect.
+
 ## Original two-epoch workflow (historical)
 
 From `/workspace/sam-replication`, create a tmux session, then run:

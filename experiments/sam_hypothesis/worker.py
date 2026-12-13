@@ -127,6 +127,10 @@ def execute(args, run, sampler, stop_requested):
         reference = study / 'runs' / run_id('pilot', 'sam', config['reference_radius'], config['pilot_seed']) / 'initialization.json'
         if reference.exists() and read_json(reference)['params_sha256'] != initialization['params_sha256']:
             raise RuntimeError('Focused configurations must use identical initial parameters.')
+    if args.phase == 'paired' and args.method == 'cr':
+        reference = study / 'runs' / run_id('paired', 'sam', args.rho, args.seed) / 'initialization.json'
+        if not reference.exists() or read_json(reference)['params_sha256'] != initialization['params_sha256']:
+            raise RuntimeError('CR-SAM initialization must match SAM for this seed.')
     if not args.evaluate_only:
         write_json(run / 'initialization.json', initialization)
     checkpoint = run / 'checkpoint.msgpack'
@@ -311,7 +315,7 @@ def main():
     parser.add_argument('--output', required=True)
     parser.add_argument('--data-dir', required=True)
     parser.add_argument('--run-id', required=True)
-    parser.add_argument('--phase', choices=['pilot', 'confirm', 'smoke', 'matched'], required=True)
+    parser.add_argument('--phase', choices=['pilot', 'confirm', 'smoke', 'matched', 'paired'], required=True)
     parser.add_argument('--evaluate-only', action='store_true')
     parser.add_argument('--method', choices=['sam', 'cr'], required=True)
     parser.add_argument('--rho', type=float, required=True)
