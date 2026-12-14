@@ -4,9 +4,9 @@
 \usepackage[hidelinks]{hyperref}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{6pt}
-\newcommand{\plot}[3]{\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{figures/#1.pdf}
-\caption{#2}\label{#3}\end{figure}}
+\newcommand{\plot}[4][\linewidth]{\begin{figure}[H]\centering
+\includegraphics[width=#1]{figures/#2.pdf}
+\caption{#3}\label{#4}\end{figure}}
 \begin{document}
 \begin{center}
 {\LARGE SAM and Chain-Rule-Corrected SAM}\\[5pt]
@@ -60,6 +60,29 @@ larger algebraic Ritz estimate than its paired SAM endpoint. The sharpness range
 for SAM and 0.0803--0.1607 for CR-SAM. These are approximate, subset-based measurements with frozen
 BatchNorm. Test error still favored CR-SAM on two of the three seeds, so the geometry ordering did
 not determine test-error ordering.
+
+\clearpage
+\section{Correction magnitude and Taylor approximation}
+All six models trained at \(\rho=0.05\). To isolate the local radius effect, we reused each saved
+checkpoint, minibatch realization and incoming state and varied only the \emph{probe} radius
+from 0.001 to 0.1. At each radius we averaged each metric over the eight logical batches per
+checkpoint and summarized the six checkpoint averages. We compare \(g_2\) with the adversarial
+gradient \(g_{\mathrm{adv}}\) and compare the realized change in the regularized training criterion
+\(\Delta f=f(w+\hat\epsilon)-f(w)\) with the linear prediction \(\rho\|g\|_2\).
+
+\plot[.86\linewidth]{fixed_checkpoint_sweep}{Fixed-state probes at epochs 1 and 50. Lines show medians of six checkpoint averages, and shading spans their observed range. The vertical line marks the training radius. The quadratic guide in A starts at the first epoch-1 point. Dashed lines in D are first-order predictions.}{fig:fixed}
+
+\textbf{Correction size.} The absolute correction increased with probe radius.
+Doubling the radius from 0.001 to 0.002 increased the median norm by about fourfold at both displayed
+epochs, consistent with local quadratic scaling over those two points. At the training radius, the median
+local correction-to-gradient norm ratio rose from 0.021 at epoch 1 to 0.791 at epoch 50. The ratio
+describes local norms before aggregation, clipping, and momentum.
+
+\textbf{Accuracy of the linear approximation.} At the training radius, the median realized criterion
+increase was 0.1149 versus a first-order prediction of 0.1097 at epoch 1, and 0.0485 versus 0.0172
+at epoch 50. The median checkpoint average of the normalized absolute residual rose from 0.046 to
+2.227. We compute each residual before averaging it within a checkpoint. The larger residuals late
+in training indicate worse local approximation. The separate radius-training study measures predictive outcomes.
 
 \clearpage
 \section{Cost and interpretation}

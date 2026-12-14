@@ -4,7 +4,9 @@ import csv
 import hashlib
 import json
 import shutil
+from collections import defaultdict
 from pathlib import Path
+from statistics import mean, median
 
 import matplotlib
 
@@ -33,6 +35,60 @@ def export(fig, name):
     fig.tight_layout()
     fig.savefig(FIGURES / (name + ".pdf"), bbox_inches="tight")
     plt.close(fig)
+
+
+def fixed_checkpoint_sweep(diagnostics):
+    keys = ("correction_norm", "correction_ratio", "criterion_increase",
+            "first_order_prediction", "taylor_residual")
+    groups = defaultdict(list)
+    for row in diagnostics:
+        assert row["mode"] == "train_fixed_realization" and float(row["training_rho"]) == 0.05
+        groups[int(row["epoch"]), float(row["rho"]), row["run"]].append(row)
+    across_runs = defaultdict(list)
+    for (epoch, rho, run), rows_at_state in groups.items():
+        assert len(rows_at_state) == 8 and {int(row["group"]) for row in rows_at_state} == set(range(8))
+        across_runs[epoch, rho].append({key: mean(float(row[key]) for row in rows_at_state) for key in keys})
+    summary = []
+    for (epoch, rho), per_run in sorted(across_runs.items()):
+        assert len(per_run) == 6
+        record = {"epoch": epoch, "probe_rho": rho, "checkpoints": len(per_run), "groups_per_checkpoint": 8}
+        for key in keys:
+            values = [r[key] for r in per_run]
+            record.update({key + "_min": min(values), key + "_median": median(values), key + "_max": max(values)})
+        summary.append(record)
+    with (TABLES / "fixed_checkpoint_sweep.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(summary[0]))
+        writer.writeheader()
+        writer.writerows(summary)
+
+    fig, axes = plt.subplots(2, 2, figsize=(8.3, 6.2))
+    panels = ((axes[0, 0], "correction_norm", "A. Correction norm"),
+              (axes[0, 1], "correction_ratio", "B. Correction / probe gradient"),
+              (axes[1, 0], "taylor_residual", "C. Relative Taylor residual"))
+    loss_ax = axes[1, 1]
+    for epoch, color in [(1, "#275985"), (50, "#bd493e")]:
+        subset = [r for r in summary if r["epoch"] == epoch]
+        rho = [r["probe_rho"] for r in subset]
+        for ax, key, title in panels:
+            ax.plot(rho, [r[key + "_median"] for r in subset], "o-", color=color, label=f"Epoch {epoch}")
+            ax.fill_between(rho, [r[key + "_min"] for r in subset], [r[key + "_max"] for r in subset],
+                            color=color, alpha=.12)
+            ax.set_title(title, loc="left", fontsize=10)
+        loss_ax.plot(rho, [r["criterion_increase_median"] for r in subset], "o-", color=color,
+                     label=f"Epoch {epoch}: observed")
+        loss_ax.plot(rho, [r["first_order_prediction_median"] for r in subset], "--", color=color,
+                     label=f"Epoch {epoch}: first-order")
+    first = [r for r in summary if r["epoch"] == 1]
+    rho = [r["probe_rho"] for r in first[:4]]
+    axes[0, 0].plot(rho, [first[0]["correction_norm_median"] * (r / rho[0]) ** 2 for r in rho],
+                    color=".35", linestyle=":", label="Quadratic reference")
+    loss_ax.set_title("D. Increase in regularized criterion", loc="left", fontsize=10)
+    for ax in axes.flat:
+        ax.axvline(.05, color=".6", linewidth=.8, linestyle=":")
+        ax.set(xscale="log", yscale="log", xlabel="Probe radius")
+    axes[0, 0].legend(fontsize=8)
+    loss_ax.legend(fontsize=8)
+    export(fig, "fixed_checkpoint_sweep")
 
 
 def main():
@@ -109,6 +165,7 @@ def main():
         ax.set(xlabel="Seed", xticks=SEEDS)
         ax.yaxis.set_major_locator(MaxNLocator(5))
     export(fig, "diagnostics")
+    fixed_checkpoint_sweep(rows("local_diagnostics.csv"))
 
 
 if __name__ == "__main__":
