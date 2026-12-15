@@ -4,6 +4,8 @@ We replicate and extend [Sharpness-Aware Minimization (SAM)](https://openreview.
 
 **Team:** Siddharth Magesh, Jairo Céspedes, Mohammad Shaban, and Jiarui Bie.
 
+**Final course report:** [PDF](docs/paper/report.pdf) · [LaTeX source and figures](docs/paper/)
+
 ## Completed experiments
 
 | Study | Protocol | Result |

@@ -1,0 +1,919 @@
+
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+
+\title{Revisiting Second-Order Corrections in\\Sharpness-Aware Minimization}
+
+\author{%
+    \begin{tabular}{@{}cccc@{}}
+        \textbf{Siddharth Magesh} & \textbf{Jairo Céspedes} &
+        \textbf{Mohammad Shaban} & \textbf{Jiarui Bie} \\
+        \normalfont\shortstack{University of\\Southern California} &
+        \normalfont\shortstack{University of\\Southern California} &
+        \normalfont\shortstack{University of\\Southern California} &
+        \normalfont\shortstack{University of\\Southern California} \\
+        \href{mailto:smagesh@usc.edu}{\normalfont smagesh@usc.edu} &
+        \href{mailto:jcespede@usc.edu}{\normalfont jcespede@usc.edu} &
+        \href{mailto:mshaban@usc.edu}{\normalfont mshaban@usc.edu} &
+        \href{mailto:jbie@usc.edu}{\normalfont jbie@usc.edu}
+    \end{tabular}\\[0.35em]
+    CSCI 567: Machine Learning, Fall 2026
+}
+
+\begin{document}
+
+\maketitle
+
+\section{The Original Paper and Its Claim}
+\label{sec:original-claim}
+
+\citet{foret2021sam} introduced Sharpness-Aware Minimization (SAM)
+to improve neural network generalization. Their claim is that adding
+SAM to a base optimizer such as stochastic gradient descent (SGD) can
+reduce test error. The motivation is that solutions with similar training
+loss can differ in how sharply the loss rises around their weights.
+
+Let $L_S(w)$ denote empirical loss on the training set $S$ at weights
+$w$. For the $\ell_2$ neighborhood used in our study, the SAM objective is
+\begin{equation}
+    \label{eq:sam-objective}
+    \min_w \left\{\left[\max_{\lVert\epsilon\rVert_2\leq\rho}
+    L_S(w+\epsilon)\right] + R_\lambda(w)\right\},
+    \qquad R_\lambda(w)=\tfrac{\lambda}{2}\lVert w\rVert_2^2 .
+\end{equation}
+The inner maximum equals the loss at $w$ plus its largest increase under
+a perturbation of norm at most $\rho$. Minimizing this objective favors
+solutions with low loss throughout the neighborhood. The authors motivate
+the objective with a generalization bound that relates population loss to
+this neighborhood maximum and a complexity term.
+
+SAM approximates the inner maximization by maximizing the linearized
+increase $g^{\mathsf T}\epsilon$, where $g=\nabla f(w)$ and $f=f_B$ is
+the criterion on minibatch $B$. For $g\ne0$, this gives a perturbation
+of length $\rho$ in the direction of $g$. The second gradient is evaluated
+at the perturbed weights.
+\begin{equation}
+    \label{eq:sam-perturbation}
+    \widehat\epsilon_\rho(w)=\rho\,\frac{g}{\lVert g\rVert_2},
+    \qquad z(w)=w+\widehat\epsilon_\rho(w),
+    \qquad g_{\mathrm{adv}}=\left.\nabla_z f(z)\right|_{z=z(w)} .
+\end{equation}
+Standard SAM treats the perturbation as fixed when computing the gradient
+for the update at $w$, giving $d_{\mathrm{SAM}}=g_{\mathrm{adv}}$.
+Chain-rule-corrected SAM (CR-SAM) differentiates the composite $f(z(w))$,
+giving $d_{\mathrm{CR}}=g_{\mathrm{adv}}+g_2$, where
+$g_2=J_{\widehat\epsilon}(w)^{\mathsf T}g_{\mathrm{adv}}$ and
+$J_{\widehat\epsilon}(w)$ is the Jacobian of the perturbation with respect to $w$.
+
+\section{Evidence, Replication, and Research Gap}
+\label{sec:evidence}
+
+For WRN-28-10 with basic augmentation and a 200-epoch SAM schedule,
+Table~1 of \citet{foret2021sam} reports mean CIFAR-10 test errors of
+$2.7\%$ for SAM and $3.5\%$ for SGD across five runs per method. The authors
+allowed SGD up to twice as many epochs to account for SAM's two gradient
+evaluations per step. Our qualitative replication used WRN-28-10, the
+full CIFAR-10 training set, 50 epochs per method, and seed~0. The
+\href{https://github.com/Siddharth-magesh/sam-replication/blob/ab9e26c8b5943bcf69478ba4793e2df5c8235dec/results/js2_50epoch_summary/final_results.csv}{archived test errors}
+of $3.76\%$ for SAM and $4.37\%$ for SGD reproduced the direction of
+the Table~1 comparison under a shorter schedule.
+
+Foret et al.\ omitted $g_2$ to avoid computing a Hessian--vector product
+at each step. Their Appendix~C.4 compares training with and without the
+correction on CIFAR-10 using WRN-$40{\times}2$. Standard SAM achieved
+lower final test error (Figure~4). The two directions were closely
+aligned early in training and less aligned near convergence (Figure~5).
+The ablation gives a result at an unspecified radius, leaving open
+whether the gap changes with $\rho$.
+
+The perturbation radius controls both the point at which $g_{\mathrm{adv}}$
+is evaluated and the Jacobian that enters $g_2$. At fixed $w$ and minibatch
+with $g\ne0$, let $s=\lVert g\rVert_2$, $u=g/s$, $H=\nabla^2 f(w)$,
+and $P=I-uu^{\mathsf T}$. Differentiating $u=g/s$ gives
+$\mathrm{d}u=P\,\mathrm{d}g/s$. Since $\mathrm{d}g=H\,\mathrm{d}w$,
+we obtain $J_{\widehat\epsilon}(w)=(\rho/s)PH$. With a locally Lipschitz
+Hessian, $g_{\mathrm{adv}}=g+\rho Hu+O(\rho^2)$. Using this expansion and
+$Pg=0$ yields
+\begin{equation}
+    \label{eq:correction-radius}
+    g_2(\rho)
+    =J_{\widehat\epsilon}(w)^{\mathsf T}g_{\mathrm{adv}}
+    =\frac{\rho}{s}HPg_{\mathrm{adv}}
+    =\frac{\rho^2}{s}HPHu+O(\rho^3).
+\end{equation}
+This local relation gives a reason to vary the radius while keeping the
+approximate perturbation rule fixed.
+
+\section{Alternative Hypothesis}
+\label{sec:alternative-hypothesis}
+
+We hypothesize that the CR-SAM disadvantage in Appendix~C.4 may partly
+reflect the choice of perturbation radius. At a radius suitable for
+standard SAM, retaining $g_2$ may change the training trajectory enough
+to worsen generalization. Equation~\eqref{eq:correction-radius} motivates
+a local prediction that smaller probe radii weaken the correction at the
+same weights and minibatch. Separate training runs test whether changing
+the training radius also changes predictive performance.
+
+Let $\Delta_{\mathrm{shared}}^{(50)}$ denote the final test-error gap
+(CR-SAM minus SAM) with both methods at the reference radius $\rho=0.05$.
+Let $\Delta_{\mathrm{matched}}^{(50)}$ denote the gap when both methods
+use $\rho_{\mathrm{CR}}^\star$, the CR-SAM radius chosen by final
+validation error. If the shared gap is positive, the radius hypothesis
+predicts a smaller validation-selected radius and a narrower matched
+gap. A competing prediction is that the positive gap persists at the
+smaller matched radius, even if smaller probes produce a weaker local
+correction. The fixed-radius seed pairs assess whether the starting gap
+recurs across seeds.
+
+\section{Experimental Design and Predictions}
+\label{sec:experimental-design}
+
+Both studies used WRN-28-10 on CIFAR-10 for 50 epochs, with a stratified
+$45{,}000$/$5{,}000$ training/validation split (split seed~2026). We used
+training-set channel normalization, horizontal flips, and random crops
+after reflection padding. SAM and CR-SAM shared the perturbation rule in
+\eqref{eq:sam-perturbation}, preprocessing, and BatchNorm handling.
+Both passes used the same augmented inputs and incoming BatchNorm state.
+The running state from the first pass was retained.
+
+For each batch of 256, we computed a direction separately on each of eight
+logical sub-batches of 32. Both gradient evaluations used $f_B=L_B+R_\lambda$,
+where $L_B$ is mean minibatch cross-entropy and $\lambda=5\times10^{-4}$.
+We averaged the directions, clipped the aggregate norm at~5, and applied
+SGD with Nesterov momentum~$0.9$. Dropping the incomplete batch gave
+175 updates per epoch. The learning rate decayed from $0.1$ on a cosine
+schedule over the full $8{,}750$ updates.
+
+The exploratory sweep trained four models at seed~0 with matching
+initialization, data order, and augmentation. Standard SAM used
+$\rho=0.05$. CR-SAM used $\rho\in\{0.05,0.025,0.01\}$, with two smaller
+candidates to test the predicted direction of the radius effect. Final
+validation error determined $\rho_{\mathrm{CR}}^\star$, breaking ties
+by validation loss and then smaller $\rho$. The protocol called for a
+SAM run at the selected CR-SAM radius if it differed from $0.05$.
+Selection of $0.05$ reuses the same pair for both contrasts.
+
+The follow-up used three fresh seeds (1, 2, and 3), each with one SAM
+and one CR-SAM run at $\rho=0.05$. Within each pair, initialization,
+data order, and augmentation matched. The mean paired difference and a
+two-sided 95\% Student-$t$ interval summarize training-seed variability
+at this radius. The exploratory seed-0 comparison is reported separately.
+
+The primary endpoint was epoch-50 classification error on the official
+$10{,}000$-image test set. Radius selection was frozen before test
+evaluation. We also measured update geometry, perturbed loss and its
+Taylor residual, common-radius sharpness and Hessian curvature, and
+steady training cost. The fixed-checkpoint probes varied the probe
+radius while holding the weights, batch realization, and incoming state
+fixed. Table~\ref{tab:predictions} gives the predictions for a positive
+reference gap when a smaller training radius is selected.
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Predictions after selecting a smaller radius, given a positive reference gap.}
+    \label{tab:predictions}
+    \begin{tabular}{@{}p{0.46\linewidth}@{\hspace{0.04\linewidth}}p{0.50\linewidth}@{}}
+        \toprule
+        \textbf{Radius mismatch} & \textbf{Persistent optimization difficulty} \\
+        \midrule
+        \raggedright The gap narrows after calibration, so
+        $\Delta_{\mathrm{matched}}^{(50)}<\Delta_{\mathrm{shared}}^{(50)}$.
+        &
+        \raggedright The matched gap remains positive and similar to the
+        reference gap, even if smaller probe radii weaken $g_2$ locally.
+        \tabularnewline
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Results}
+\label{sec:results}
+
+\paragraph{Radius selection and test error.}
+Validation selected $\rho_{\mathrm{CR}}^\star=0.05$ in the seed-0 sweep
+(Table~\ref{tab:main-endpoints}). Both smaller CR-SAM candidates had higher
+validation error. At the selected radius, test error was $4.42\%$ for
+CR-SAM and $4.25\%$ for SAM, so $\Delta_{\mathrm{shared}}^{(50)}$ and
+$\Delta_{\mathrm{matched}}^{(50)}$ both equal $+0.17$ percentage points
+from the same pair. The $\rho=0.025$ CR-SAM run tied the selected run on
+test error and had higher validation error.
+
+The paired gaps for seeds 1, 2, and 3 were $-0.05$, $+0.31$, and $-0.20$
+points. The mean was $+0.02$ points with a paired 95\% interval of
+$[-0.63,+0.67]$ (Figure~\ref{fig:paired-results}). The validation curves
+overlapped late in training. In seed~1, SAM had lower final validation
+error and CR-SAM had lower test error. The paired test interval is
+compatible with mean effects in either direction.
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Epoch-50 errors. Bold marks the validation error at the selected
+    CR-SAM radius. Test gaps are CR-SAM minus SAM in percentage points.}
+    \label{tab:main-endpoints}
+    \begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+        \toprule
+        & & \multicolumn{2}{c}{Val.\ error (\%)} & \multicolumn{2}{c}{Test error (\%)} & \\
+        \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+        Seed & $\rho$ & SAM & CR-SAM & SAM & CR-SAM & Gap \\
+        \midrule
+        \multicolumn{7}{@{}l}{Exploratory sweep} \\
+        0 & $0.05$ & 4.22 & \textbf{4.42} & 4.25 & 4.42 & $+0.17$ \\
+        0 & $0.025$ & & 4.62 & & 4.42 & \\
+        0 & $0.01$ & & 4.56 & & 4.52 & \\
+        \midrule
+        \multicolumn{7}{@{}l}{Fresh seed pairs at the reference radius} \\
+        1 & $0.05$ & 4.24 & 4.34 & 4.40 & 4.35 & $-0.05$ \\
+        2 & $0.05$ & 4.20 & 4.28 & 4.07 & 4.38 & $+0.31$ \\
+        3 & $0.05$ & 4.32 & 4.20 & 4.42 & 4.22 & $-0.20$ \\
+        Mean & $0.05$ & 4.253 & 4.273 & 4.297 & 4.317 & $+0.02$ \\
+        \bottomrule
+    \end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/hypothesis_chain_rule_radius_50epoch_paired/paired_test.pdf}
+    \caption{Final test errors by seed and paired gaps at training radius
+    $\rho=0.05$. The interval uses the three fresh training seeds.}
+    \label{fig:paired-results}
+\end{figure}
+
+\clearpage
+\paragraph{Update geometry and Taylor error.}
+At each diagnostic checkpoint we computed both aggregate gradient directions.
+Their cosine similarity was close to $1$ at epoch~1 and ranged from $0.863$ to
+$0.944$ at epoch~50. At probe radius $0.05$, the median local ratio
+$\lVert g_2\rVert_2/\lVert g_{\mathrm{adv}}\rVert_2$ rose from $0.021$
+to $0.791$. Doubling the probe radius from $0.001$ to $0.002$ increased
+the median correction norm roughly fourfold at both epochs, consistent
+with local quadratic scaling over those two points.
+
+At probe radius $0.05$, the median realized loss increase and its linear
+prediction $\rho\lVert g\rVert_2$ were $0.1149$ and $0.1097$ at epoch~1,
+and $0.0485$ and $0.0172$ at epoch~50. The median normalized absolute
+residual rose from $0.046$ to $2.227$ (Figure~\ref{fig:appendix-taylor}).
+All six probed models trained at $\rho=0.05$.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.93\linewidth]{figures/hypothesis_chain_rule_radius_50epoch_paired/diagnostics.pdf}
+    \caption{Paired diagnostics. Left: same-checkpoint gradient alignment.
+    Center and right: epoch-50 sharpness lower bounds at common probe radius
+    $0.05$ and top Hessian Ritz estimates.}
+    \label{fig:main-geometry}
+\end{figure}
+
+\paragraph{Sharpness, curvature, and cost.}
+CR-SAM had higher sharpness lower bounds and larger Hessian Ritz estimates
+in every pair (Figure~\ref{fig:main-geometry}). Its sharpness bounds
+ranged from $0.0803$ to $0.1607$, compared with $0.0335$ to $0.0498$
+for SAM. CR-SAM had lower test error in two pairs. In the seed-0 sweep,
+CR-SAM at $\rho=0.025$ had the smallest sharpness and curvature estimates
+and higher test error than the SAM reference.
+
+All 24 sweep checks and 36 paired checks met the $10^{-3}$ relative
+$\ell_2$ tolerance against direct differentiation. Mean steady training
+per paired run took $2.726$ hours for CR-SAM and $1.314$ for SAM on the
+A100, a $2.07\times$ ratio (Table~\ref{tab:appendix-timing}).
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+The seed-0 sweep favored the reference radius on validation, so the
+selected and reference comparisons used the same models. In the fresh
+pairs at that radius, the test-error gap changed sign across seeds and
+the mean effect remained uncertain. These results leave open whether a
+different training radius can narrow a repeatable CR-SAM disadvantage.
+
+Fixed-checkpoint probes support the radius dependence of $g_2$.
+During training, changing $\rho$ changes $g_{\mathrm{adv}}$ as well as
+the correction, so the effect of a smaller local correction on test
+error depends on the resulting trajectory. Higher measured sharpness
+and curvature coexisted with lower CR-SAM test error on two seeds.
+These estimates describe geometry on a fixed subset with frozen
+BatchNorm, which limits what they explain about generalization.
+
+The sweep used seed~0 and trained standard SAM only at $\rho=0.05$.
+The three fresh pairs measured seed variability at that same radius.
+Because the smaller radii have no matched SAM runs, the experiments
+leave open how the SAM--CR-SAM test-error gap changes with $\rho$.
+The selected radius was the largest tested. Our comparisons also share
+one architecture, one CIFAR-10 split, and a 50-epoch schedule.
+
+Training both methods at each radius with the same seeds would let us
+compare within-seed gaps across radii and quantify their uncertainty.
+Radius selection would remain based on validation error.
+
+% End of the four-page main report.
+
+\clearpage
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\appendix
+
+\section{Derivations for the Radius Hypothesis}
+\label{app:derivations}
+
+\subsection{Linearized perturbation and chain rule}
+
+Fix one realized logical minibatch $B$, its augmentation, the stochastic
+key, and the incoming BatchNorm state. Write $f=f_B$ for the scalar
+criterion in both forward evaluations, $g=\nabla f(w)$,
+$s=\lVert g\rVert_2>0$, and $u=g/s$. The first-order inner objective is
+$f(w)+g^{\mathsf T}\epsilon$. Under the Euclidean constraint,
+\begin{equation}
+    g^{\mathsf T}\epsilon
+    \leq \lVert g\rVert_2\lVert\epsilon\rVert_2
+    \leq \rho s ,
+    \qquad
+    \widehat\epsilon_\rho(w)=\rho u .
+    \label{eq:app-linear-maximum}
+\end{equation}
+The displayed perturbation attains equality because it points along $g$
+and has norm $\rho$. The implementation uses zero perturbation and
+correction when $s=0$.
+
+Hold $\rho$ fixed while differentiating with respect to $w$. Let
+$H=\nabla^2 f(w)$ and $P=I-uu^{\mathsf T}$. The norm and normalized gradient
+have differentials
+\begin{align}
+    \mathrm{d}g &= H\,\mathrm{d}w, &
+    \mathrm{d}s &= \frac{g^{\mathsf T}\mathrm{d}g}{s}
+                    = u^{\mathsf T}\mathrm{d}g,\\
+    \mathrm{d}u &= \frac{\mathrm{d}g-u\,\mathrm{d}s}{s}
+                    = \frac{1}{s}PH\,\mathrm{d}w, &
+    J_{\widehat\epsilon}(w) &= \frac{\rho}{s}PH .
+    \label{eq:app-jacobian}
+\end{align}
+Thus $P$ removes changes parallel to $g$ and retains changes in its
+direction. For the approximate composite
+$\widetilde F_{B,\rho}(w)=f(z(w))$, the column-gradient chain rule gives
+\begin{align}
+    d_{\mathrm{CR}}
+    &= \nabla_w\widetilde F_{B,\rho}(w)
+     = (I+J_{\widehat\epsilon}(w))^{\mathsf T}g_{\mathrm{adv}},\\
+    d_{\mathrm{SAM}}&=g_{\mathrm{adv}}, &
+    g_2&=J_{\widehat\epsilon}(w)^{\mathsf T}g_{\mathrm{adv}}
+       =\frac{\rho}{s}HPg_{\mathrm{adv}} .
+    \label{eq:app-correction}
+\end{align}
+The product reverses order under transposition because $P$ and $H$ are
+symmetric. The implementation evaluates the Hessian--vector product at
+the original weights $w$, with $Pg_{\mathrm{adv}}$ held fixed as its
+input. Standard SAM evaluates $\nabla f$ at $z(w)$ with the perturbation
+held fixed during the outer differentiation. These derivatives describe
+the explicit surrogate built from the linearized perturbation.
+
+\subsection{Radius scaling at fixed weights}
+
+Assume the Hessian is Lipschitz with constant $M$ along the segment
+$w+tu$, $0\le t\le \rho$. Integrating the Hessian along this segment gives
+\begin{align}
+    g_{\mathrm{adv}}
+    &= g+\rho Hu+r_g(\rho),\\
+    r_g(\rho)
+    &=\int_0^\rho \bigl[\nabla^2 f(w+tu)-H\bigr]u\,\mathrm{d}t,
+    & \lVert r_g(\rho)\rVert_2 &\leq \tfrac{M}{2}\rho^2 .
+\end{align}
+Since $g=su$, we have $Pg=(I-uu^{\mathsf T})su=0$. Therefore
+\begin{align}
+    g_2(\rho) &= \frac{\rho^2}{s}HPHu + r_2(\rho),\\
+    r_2(\rho) &= \frac{\rho}{s}HPr_g(\rho),
+    & \lVert r_2(\rho)\rVert_2 &\leq
+          \frac{M\lVert H\rVert_{\mathrm{op}}}{2s}\rho^3 .
+    \label{eq:app-radius-remainder}
+\end{align}
+Here $\lVert H\rVert_{\mathrm{op}}$ is the Euclidean operator norm.
+The quadratic coefficient can vanish, for example when $Hu$ is parallel
+to $u$. The bound is local and depends on $s$ and $H$ at the checkpoint.
+Changing the training radius also changes the subsequent checkpoints
+and minibatch gradients.
+
+\clearpage
+\subsection{Taylor-error diagnostic and a quadratic example}
+
+Under the same smoothness assumption, the observed criterion increase is
+\begin{equation}
+    \Delta f_\rho=f(w+\rho u)-f(w)
+      =\rho s+\tfrac12\rho^2u^{\mathsf T}Hu+r_f(\rho),
+    \qquad |r_f(\rho)|\leq \tfrac{M}{6}\rho^3 .
+    \label{eq:app-taylor-loss}
+\end{equation}
+We compare $\Delta f_\rho$ with the linear prediction $\rho s$. For the
+reported probes, the correction-to-gradient ratio and normalized Taylor
+residual are
+\begin{equation}
+    R_2(\rho)=\frac{\lVert g_2\rVert_2}{\max(\lVert g_{\mathrm{adv}}\rVert_2,\tau)},
+    \qquad
+    T_\rho=\frac{|\Delta f_\rho-\rho s|}{\max(\rho s,\tau)},
+    \qquad \tau=10^{-12}.
+\end{equation}
+The denominator floor applies to the diagnostics. A small $s$ can produce
+a large relative residual even for a small absolute discrepancy. We
+compute these ratios within each logical batch before averaging, as in
+Figure~\ref{fig:appendix-taylor}.
+
+For a synthetic quadratic criterion with
+$g=(3,4)^{\mathsf T}$ and $H=\operatorname{diag}(2,1)$ at $w$,
+we have $s=5$ and $u=(0.6,0.8)^{\mathsf T}$. At $\rho=0.1$, the
+perturbation is $(0.06,0.08)^{\mathsf T}$ and
+$g_{\mathrm{adv}}=(3.12,4.08)^{\mathsf T}$. The first-order prediction
+is $\rho s=0.5$. The exact loss increase adds
+$\tfrac12\rho^2u^{\mathsf T}Hu=0.0068$. Projecting and multiplying by
+the Hessian gives
+\begin{equation}
+    Pg_{\mathrm{adv}}=(0.0384,-0.0288)^{\mathsf T},
+    \qquad
+    g_2=(0.001536,-0.000576)^{\mathsf T}.
+\end{equation}
+The constant Hessian makes the quadratic scaling of $g_2$ exact for this
+example. The 50-epoch experiments test predictive performance on trained
+models separately.
+
+\subsection{Radius selection and paired uncertainty}
+
+In the seed-0 sweep, $\rho_{\mathrm{CR}}^\star$ minimized final validation
+error over $\{0.05,0.025,0.01\}$, with final validation loss and then
+smaller $\rho$ as tie-breakers. Test errors were computed after this
+selection. If $e_{\mathrm{test}}(A,\rho)$ denotes the final percentage
+error of method $A$ at training radius $\rho$, the contrasts are
+\begin{align}
+    \Delta_{\mathrm{shared}}^{(50)}
+    &= e_{\mathrm{test}}(\mathrm{CR},0.05)
+       -e_{\mathrm{test}}(\mathrm{SAM},0.05),\\
+    \Delta_{\mathrm{matched}}^{(50)}
+    &= e_{\mathrm{test}}(\mathrm{CR},\rho_{\mathrm{CR}}^\star)
+       -e_{\mathrm{test}}(\mathrm{SAM},\rho_{\mathrm{CR}}^\star).
+\end{align}
+The radius-recovery prediction requires a smaller selected radius, a
+positive shared gap, and a narrower matched gap. Selecting the reference
+radius makes these contrasts identical by construction.
+
+For the fixed-radius follow-up, let $\delta_i$ be the CR-SAM minus SAM
+test error for seed $i$, $i\in\{1,2,3\}$. The reported interval is
+\begin{equation}
+    \bar\delta \ \pm\ t_{0.975,2}\frac{s_\delta}{\sqrt{3}},
+    \qquad
+    \bar\delta=\tfrac13\sum_i \delta_i,\qquad
+    s_\delta^2=\tfrac12\sum_i(\delta_i-\bar\delta)^2 .
+\end{equation}
+Here $s_\delta$ is the sample standard deviation of the three paired
+differences. The interval describes variation over training seeds for the
+fixed data split and training radius.
+
+\clearpage
+\section{Hyperparameters and Implementation Details}
+\label{app:implementation}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Shared settings for the two 50-epoch studies.}
+    \label{tab:app-hyperparameters}
+    \begin{tabular}{@{}p{0.29\linewidth}@{\hspace{0.04\linewidth}}p{0.67\linewidth}@{}}
+        \toprule
+        \textbf{Setting} & \textbf{Configuration} \\
+        \midrule
+        \raggedright Dataset and model &
+        \raggedright CIFAR-10, dataset version 3.0.2. Authors' WRN-28-10 with
+        $36{,}220{,}634$ trainable parameters. \tabularnewline
+        \raggedright Split &
+        \raggedright Stratified $45{,}000$ train and $5{,}000$ validation,
+        split seed~2026, with 500 validation examples per class. The official
+        $10{,}000$-image test split is held out until selection is frozen. \tabularnewline
+        \raggedright Augmentation &
+        \raggedright Random horizontal flips, reflection padding by four
+        pixels, then uniform $32\times32$ crops. \tabularnewline
+        \raggedright Normalization &
+        \raggedright Training-subset channel means $(0.491248,0.482138,0.446574)$
+        and standard deviations $(0.246973,0.243342,0.261547)$. \tabularnewline
+        \raggedright Batch structure &
+        \raggedright Global batch 256, eight sequential logical sub-batches
+        of 32. Each epoch drops the 200-example remainder after shuffling. \tabularnewline
+        \raggedright Training horizon &
+        \raggedright 50 epochs, 175 optimizer updates per epoch, $8{,}750$
+        total updates per run. \tabularnewline
+        \raggedright Optimizer &
+        \raggedright SGD with Nesterov momentum $0.9$. Clip the aggregated
+        gradient to norm~5 before the optimizer step. \tabularnewline
+        \raggedright Schedule and penalty &
+        \raggedright Cosine decay from $0.1$ with no warmup. The coefficient
+        of $R_\lambda$ is $\lambda=5\times10^{-4}$ in both forward evaluations. \tabularnewline
+        \raggedright BatchNorm &
+        \raggedright Momentum $0.9$, epsilon $10^{-5}$. Retain first-pass
+        running-statistic updates separately for each logical batch. \tabularnewline
+        \raggedright Evaluation &
+        \raggedright Batch size 256, with masked padding. Evaluate training
+        and validation data without augmentation after each epoch.
+        Evaluate the final checkpoint on the official test set. \tabularnewline
+        \raggedright Diagnostics &
+        \raggedright Epochs 1, 10, 20, 30, 40, and 50 on a fixed subset of
+        256 training examples. Probe radii
+        $\{0.001,0.002,0.005,0.01,0.025,0.05,0.1\}$. \tabularnewline
+        \raggedright Checkpointing &
+        \raggedright Save every 100 steps and at epoch boundaries.
+        Checkpoints retain parameters, optimizer and BatchNorm state,
+        and progress through the training schedule. \tabularnewline
+        \raggedright Compute &
+        \raggedright Float32 on one NVIDIA A100 40\,GB per study. \tabularnewline
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Seeds, BatchNorm, and software}
+
+The run seed sets parameter initialization. A NumPy stream seeded with
+\texttt{SeedSequence([seed, epoch, 2718])} determines the shuffled order,
+flips, and crops for each zero-indexed epoch. The JAX key depends on the
+run seed and step, with a separate key for each logical sub-batch.
+Matching the run seed therefore matches initialization, ordering, and
+augmentation. Both passes use the same realized inputs, incoming state,
+and key within a logical batch. Evaluation uses the arithmetic mean of
+the eight retained BatchNorm states.
+
+The recorded environment used Python 3.8.20, JAX 0.2.6,
+\texttt{jaxlib} \texttt{0.1.57+cuda110}, Flax 0.2.2, NumPy 1.18.5, and
+TensorFlow 2.3.1. TensorFlow Datasets 4.1.0 loaded CIFAR-10 dataset
+version 3.0.2. The runtime used CUDA Toolkit 11.0.3 and cuDNN 8.0.5.39
+with XLA deterministic GPU reductions enabled.
+
+\clearpage
+\subsection{Regularization and the optimizer update}
+
+The experiments evaluate $f_B=L_B+R_\lambda$ at both $w$ and $z(w)$.
+Consequently $g=\nabla L_B(w)+\lambda w$ and
+$H=\nabla^2 L_B(w)+\lambda I$ for the local derivative. The implementation
+regularizes all trainable parameters through this criterion. In the
+published minimax objective \eqref{eq:sam-objective}, $R_\lambda(w)$
+sits outside the inner maximization. Losses in
+Table~\ref{tab:appendix-endpoints} are evaluation cross-entropy $L_B$
+with the penalty excluded.
+
+For method $A$ and update $t$, each logical batch $k$ is evaluated at
+the same original weights. The aggregate and clipped directions are
+\begin{equation}
+    \overline d_{A,t}=\frac{1}{8}\sum_{k=1}^8 d_{A,t,k},\qquad
+    q_{A,t}=\overline d_{A,t}\min\!\left(
+      1,\frac{5}{\max(\lVert\overline d_{A,t}\rVert_2,10^{-30})}\right).
+\end{equation}
+The optimizer uses $q_{A,t}$ once per global batch, with learning rate
+\begin{equation}
+    \eta_t=\frac{0.1}{2}\left(1+\cos\frac{\pi t}{8{,}750}\right),
+    \qquad t=0,\ldots,8{,}749 .
+\end{equation}
+The correction is computed per logical batch before averaging.
+The checkpoint preserves the momentum buffer and schedule position
+when a worker restarts.
+
+\subsection{Diagnostic estimators}
+
+At each diagnostic checkpoint we computed both update directions on the
+same weights and data. The raw cosine uses the aggregate directions
+$\overline d_{\mathrm{SAM},t}$ and $\overline d_{\mathrm{CR},t}$ before
+clipping and momentum. The optimizer-direction comparison feeds both
+clipped directions to the same incoming momentum buffer. We verified the
+assembled $g_{\mathrm{adv}}+g_2$ against direct autodifferentiation on the
+first logical batch of the diagnostic subset, and checked
+$g_{\mathrm{adv}}$ against explicit stop-gradient differentiation.
+The relative $\ell_2$ threshold was $10^{-3}$ for both checks.
+
+Let $Q$ be the fixed 256-image training subset and let $L_Q$ be its
+evaluation-mode cross-entropy with frozen averaged BatchNorm. The
+sharpness diagnostic estimates
+\begin{equation}
+    \mathcal S_{Q,r_{\mathrm{eval}}}(w)
+      =\max_{\lVert\epsilon\rVert_2\leq r_{\mathrm{eval}}}
+           \bigl[L_Q(w+\epsilon)-L_Q(w)\bigr],
+    \qquad r_{\mathrm{eval}}=0.05 .
+\end{equation}
+We use ten normalized-gradient ascent steps of length $0.01$ per start,
+project to the radius constraint, and keep the best feasible increase.
+The two starts are zero and a random direction near the radius boundary.
+Including zero gives a nonnegative lower bound on $\mathcal S_{Q,r_{\mathrm{eval}}}$.
+
+For curvature, we apply up to ten Lanczos iterations with
+reorthogonalization to the Hessian of $L_Q$. The largest algebraic Ritz
+value estimates its largest eigenvalue. The Hessian--vector products
+average eight 32-example chunks of $Q$, with the BatchNorm state fixed
+across chunks. The reported Ritz values and terminal residuals describe
+this subset and checkpoint.
+
+\clearpage
+\section{Additional Experimental Results}
+\label{app:additional-results}
+
+\subsection{Final errors and numerical checks}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Epoch-50 validation and test endpoints. The losses are cross-entropy
+    without the weight penalty. The validation-selected CR-SAM run is marked by $\star$.}
+    \label{tab:appendix-endpoints}
+    \begin{tabular}{@{}llrrrrr@{}}
+        \toprule
+        Method & Seed & $\rho$ & Val.\ error (\%) & Val.\ loss & Test error (\%) & Test loss \\
+        \midrule
+        \multicolumn{7}{@{}l}{Seed-0 radius sweep} \\
+        SAM & 0 & 0.05 & 4.22 & 0.1240 & 4.25 & 0.1243 \\
+        CR-SAM & 0 & 0.05$^\star$ & 4.42 & 0.1419 & 4.42 & 0.1393 \\
+        CR-SAM & 0 & 0.025 & 4.62 & 0.1425 & 4.42 & 0.1435 \\
+        CR-SAM & 0 & 0.01 & 4.56 & 0.1643 & 4.52 & 0.1654 \\
+        \midrule
+        \multicolumn{7}{@{}l}{Fresh seed pairs} \\
+        SAM & 1 & 0.05 & 4.24 & 0.1312 & 4.40 & 0.1318 \\
+        CR-SAM & 1 & 0.05 & 4.34 & 0.1414 & 4.35 & 0.1408 \\
+        SAM & 2 & 0.05 & 4.20 & 0.1276 & 4.07 & 0.1225 \\
+        CR-SAM & 2 & 0.05 & 4.28 & 0.1430 & 4.38 & 0.1388 \\
+        SAM & 3 & 0.05 & 4.32 & 0.1273 & 4.42 & 0.1292 \\
+        CR-SAM & 3 & 0.05 & 4.20 & 0.1295 & 4.22 & 0.1344 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+At epochs 1, 10, 20, 30, 40, and 50, the Hessian--vector product
+construction was checked against direct differentiation through the
+perturbation. All 24 sweep checks and all 36 paired checks were below
+the $10^{-3}$ relative $\ell_2$ tolerance. The respective maximum
+discrepancies were $1.729\times10^{-4}$ and $2.178\times10^{-4}$.
+The explicit stop-gradient check agreed exactly at all sampled states.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.83\linewidth]{figures/hypothesis_chain_rule_radius_50epoch/learning.pdf}
+    \caption{Learning curves for the four seed-0 configurations. The upper-right panel
+    shows late validation error. Epoch 50 determines validation selection and test evaluation.}
+    \label{fig:appendix-sweep-learning}
+\end{figure}
+
+\clearpage
+\subsection{Paired checkpoint diagnostics}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Paired epoch-50 geometry on the common evaluation subset.
+    Sharpness uses probe radius $0.05$. Ritz values estimate the largest
+    algebraic Hessian eigenvalue. The terminal residual is the norm of
+    the last Lanczos recurrence vector.}
+    \label{tab:appendix-paired-geometry}
+    \begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{Sharpness lower bound}
+        & \multicolumn{2}{c}{Largest Ritz estimate}
+        & \multicolumn{2}{c}{Terminal residual} \\
+        \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+        Seed & SAM & CR-SAM & SAM & CR-SAM & SAM & CR-SAM \\
+        \midrule
+        1 & 0.03670 & 0.12903 & 8.424 & 30.685 & 1.419 & 2.109 \\
+        2 & 0.04976 & 0.16072 & 10.631 & 47.174 & 0.773 & 1.358 \\
+        3 & 0.03351 & 0.08032 & 6.395 & 23.216 & 1.044 & 2.002 \\
+        \bottomrule
+    \end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/hypothesis_chain_rule_radius_50epoch_paired/fixed_checkpoint_sweep.pdf}
+    \caption{Correction magnitude and Taylor error at fixed paired checkpoints.
+    All six models trained at $\rho=0.05$. Here the probe radius varies from
+    $0.001$ to $0.1$ with the weights, minibatch realization, and incoming state held
+    fixed. Lines show medians of six checkpoint averages and bands span their
+    observed range. The dashed predictions in panel D are $\rho\lVert g\rVert_2$.
+    Panel C gives the absolute residual divided by the linear prediction with a
+    $10^{-12}$ denominator floor, computed within each logical batch before averaging.}
+    \label{fig:appendix-taylor}
+\end{figure}
+
+At the common diagnostic sharpness radius of $0.05$, the epoch-50 lower
+bounds ranged from $0.0335$ to $0.0498$ for SAM and $0.0803$ to $0.1607$
+for CR-SAM. The corresponding largest Ritz estimates ranged from $6.40$
+to $10.63$ and from $23.22$ to $47.17$, respectively. In the Taylor probes
+at $0.05$, the median normalized absolute residual increased from $0.046$
+to $2.227$ between epochs~1 and~50.
+
+\clearpage
+\subsection{Paired learning curves and seed-0 gradient alignment}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{figures/hypothesis_chain_rule_radius_50epoch_paired/learning.pdf}
+    \caption{Paired learning curves. The left panel shows validation error in
+    epochs 20--50. The right panel shows unaugmented training loss over all epochs.
+    Line styles identify the three seeds within each method.}
+    \label{fig:appendix-paired-learning}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/hypothesis_chain_rule_radius_50epoch/alignment.pdf}
+    \caption{Counterfactual directions in the seed-0 sweep at each checkpoint's
+    training radius. The left panel compares raw gradients and the right panel
+    compares optimizer directions with a common incoming momentum buffer.}
+    \label{fig:appendix-sweep-alignment}
+\end{figure}
+
+\clearpage
+\subsection{Seed-0 radius and curvature probes}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/hypothesis_chain_rule_radius_50epoch/radius.pdf}
+    \caption{Seed-0 radius probes at epoch 50. Each curve holds one trained
+    checkpoint fixed and averages eight logical-batch measurements.
+    The horizontal axis shows probe radii.}
+    \label{fig:appendix-sweep-radius}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/hypothesis_chain_rule_radius_50epoch/geometry.pdf}
+    \caption{Seed-0 sharpness and curvature diagnostics. Sharpness uses the
+    common probe radius $0.05$ and is a lower bound from projected ascent.
+    Hessian curvature is an approximate Lanczos Ritz value. Both measurements
+    use the fixed training subset and frozen BatchNorm.}
+    \label{fig:appendix-sweep-geometry}
+\end{figure}
+
+At the shared training radius, CR-SAM's sharpness lower bound was
+$0.1044$ versus $0.0362$ for SAM, with largest Ritz estimates of $24.52$
+and $5.15$, respectively. The seed-0 CR-SAM run at $\rho=0.025$ had the
+smallest estimates ($0.0133$ and $3.27$) and a test error of $4.42\%$.
+
+\clearpage
+\subsection{Per-run timing}
+
+\begin{table}[!htbp]
+    \centering
+    \setlength{\tabcolsep}{3pt}
+    \caption{Recorded hours per run on one NVIDIA A100 40 GB.
+    Worker time sums all recorded attempts for a run.}
+    \label{tab:appendix-timing}
+    \begin{tabular}{@{}llrrrrrrrr@{}}
+        \toprule
+        Method & Seed & $\rho$ & Steady & First call & Eval. & Diag. & Save & Test & Worker \\
+        \midrule
+        \multicolumn{10}{@{}l}{Seed-0 radius sweep} \\
+        SAM & 0 & 0.05 & 1.387 & 0.058 & 0.174 & 0.417 & 0.079 & 0.003 & 2.331 \\
+        CR-SAM & 0 & 0.05 & 2.914 & 0.134 & 0.197 & 0.481 & 0.083 & 0.004 & 4.038 \\
+        CR-SAM & 0 & 0.025 & 2.927 & 0.135 & 0.196 & 0.485 & 0.084 & 0.003 & 4.059 \\
+        CR-SAM & 0 & 0.01 & 2.945 & 0.135 & 0.199 & 0.492 & 0.081 & 0.003 & 4.092 \\
+        \midrule
+        \multicolumn{10}{@{}l}{Fresh seed pairs} \\
+        SAM & 1 & 0.05 & 1.307 & 0.084 & 0.175 & 0.429 & 0.112 & 0.003 & 2.290 \\
+        CR-SAM & 1 & 0.05 & 2.720 & 0.127 & 0.175 & 0.409 & 0.112 & 0.003 & 3.723 \\
+        SAM & 2 & 0.05 & 1.320 & 0.082 & 0.176 & 0.414 & 0.116 & 0.003 & 2.281 \\
+        CR-SAM & 2 & 0.05 & 2.727 & 0.126 & 0.177 & 0.407 & 0.110 & 0.003 & 3.727 \\
+        SAM & 3 & 0.05 & 1.314 & 0.082 & 0.174 & 0.416 & 0.114 & 0.003 & 2.276 \\
+        CR-SAM & 3 & 0.05 & 2.731 & 0.130 & 0.180 & 0.432 & 0.110 & 0.003 & 3.770 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+First call includes training compilation and the first executed step.
+Eval.\ covers training and validation evaluation during the run, Save
+covers checkpoint writes, and Test is the timed final evaluation. Diag.\
+includes diagnostic compilation and execution. Worker time also includes
+startup, restarts, and replayed work. Summed over runs, it was $14.52$ hours
+for the sweep and $18.07$ hours for the paired study.
+
+\section{Run History and Provenance}
+\label{app:run-history}
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Execution record for the two 50-epoch studies. All times are
+    Pacific Standard Time (PST) in December 2026.}
+    \label{tab:app-run-history}
+    \begin{tabular}{@{}p{0.37\linewidth}@{\hspace{0.04\linewidth}}p{0.28\linewidth}@{\hspace{0.03\linewidth}}p{0.28\linewidth}@{}}
+        \toprule
+        Record & Seed-0 sweep & Paired follow-up \\
+        \midrule
+        Protocol created & Dec.\ 3, 11:18 & Dec.\ 12, 17:53 \\
+        Selection or summaries frozen & Dec.\ 4, 13:45 & Dec.\ 13, 11:54 \\
+        Final test worker finished & Dec.\ 4, 13:48 & Dec.\ 13, 11:58 \\
+        Completed trajectories and tests & 4 and 4 & 6 and 6 \\
+        Scheduled checkpoint restarts & 43 & 72 \\
+        Unexpected worker exits & 2 & 0 \\
+        Summed worker time (h) & 14.52 & 18.07 \\
+        Elapsed time from protocol (h) & 26.50 & 18.08 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The historical SAM--SGD replication used the full $50{,}000$-image
+training split and $9{,}750$ updates per model. Its final test errors
+of $3.76\%$ and $4.37\%$ establish the qualitative replication in
+Section~\ref{sec:evidence}. The two correction studies used the
+$45{,}000$/$5{,}000$ split and $8{,}750$ updates, and their matched
+comparisons use freshly initialized runs under that protocol.
+
+\clearpage
+\subsection{Seed-0 sweep}
+
+The four runs were launched under protocol revision \texttt{769f720}.
+The training worker exhausted GPU memory during SAM's epoch-20
+diagnostic. The process-isolation repair, revision \texttt{2714441}, ran diagnostics
+in a fresh worker at a saved checkpoint boundary. Training continued
+with the saved optimizer and data position. The loss, update formulas,
+and diagnostic settings were retained.
+
+A subsequent driver mismatch interrupted the CR-SAM run at $\rho=0.01$.
+The loaded NVIDIA module reported \texttt{595.99.02}, while the installed
+driver was \texttt{595.112.07}. After the driver was repaired, training
+resumed from the saved epoch-10 boundary. The final diagnostics and
+test evaluation completed. Bitwise equivalence across the driver change
+was not tested. The four final checkpoint hashes and the validation-only
+selection record identify the evaluated models.
+
+\subsection{Paired follow-up}
+
+Revision \texttt{ed76ef9} ran the six fresh seed-paired trajectories at
+$\rho=0.05$ with process isolation already active. All six reached
+$8{,}750$ updates. The launcher froze the final training-summary hashes
+before evaluating the six checkpoints on the official test set. The
+worker log records the 72 scheduled checkpoint-boundary restarts
+separately from failures. The resumed sweep attempts and scheduled
+restarts are part of their original trajectories.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.94\linewidth]{figures/hypothesis_chain_rule_radius_50epoch/cost.pdf}
+    \caption{Recorded component times for accepted work in the seed-0 sweep.
+    First-call time combines compilation and the first executed step.
+    Table~\ref{tab:appendix-timing} separately gives worker totals including
+    restarts and replayed work.}
+    \label{fig:app-sweep-cost}
+\end{figure}
+
+\clearpage
+\section{Code Availability}
+\label{app:code-availability}
+
+The code and published experiment artifacts are available on the main branch of
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main}{\nolinkurl{github.com/Siddharth-magesh/sam-generalization-study}}.
+The repository README describes environment setup and launch commands.
+
+The historical SAM--SGD replication includes
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main/experiments/cifar10_wrn28x10_sam_sgd_50epochs_seed0}{experiment code}
+and \href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main/results/js2_50epoch_summary}{50-epoch results}.
+
+The SAM and CR-SAM studies use the
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main/experiments/sam_hypothesis}{experiment code},
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/blob/main/scripts/run_hypothesis.sh}{launcher}, and
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/blob/main/experiments/sam_hypothesis/focused50.json}{shared 50-epoch configuration}.
+
+Published chain-rule results include the
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main/results/hypothesis_chain_rule_radius_50epoch}{seed-0 radius sweep},
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/tree/main/results/hypothesis_chain_rule_radius_50epoch_paired}{paired seed follow-up}, and
+\href{https://github.com/Siddharth-magesh/sam-generalization-study/blob/main/results/hypothesis_chain_rule_radius_50epoch_paired/tables/paired_statistics.json}{paired test-error statistics}.
+
+\section{Team Contributions}
+\label{app:team-contributions}
+
+\paragraph{Siddharth Magesh.}
+Formulated the hypothesis, derived the relationship between the
+perturbation radius and the chain-rule correction, and led the
+experiments and results analysis.
+
+\paragraph{Jairo Céspedes.}
+Audited experiment branches, configurations, logs, and results.
+Distinguished the historical SAM--SGD replication from the correction
+studies and identified the need for matched runs across seeds.
+
+\paragraph{Mohammad Shaban.}
+Contributed to the critical review of Foret et al.'s evidence, focusing
+on what the second-order ablation in Appendix~C.4 established and which
+questions about the perturbation radius remained open. Helped draft the
+course report.
+
+\paragraph{Jiarui Bie.}
+Contributed to the presentation of the experimental evidence through
+figure selection, captions, and references. Reviewed the report for
+alignment with the course rubric.
+
+\section{Use of AI Tools}
+\label{app:ai-use}
+
+We used AI tools to revise
+the draft for clarity, organization, and consistency of notation, and to
+help format it in \LaTeX. For implementation, we used AI to understand
+the existing SAM codebase and assist with changes to the experiment
+runners and reporting scripts. For results analysis, we used AI to
+inspect saved experiment logs, check numerical summaries, and prepare
+plots and tables from the recorded results.
+
+\end{document}
