@@ -1,26 +1,44 @@
 **/BUILD
-.runtime/
-.venv-sam/
-data/
-results/hypothesis*/
-results/hypothesis*.zip*
-results/colab-smoke*/
-results/colab-smoke*.zip*
+.DS_Store
+/.chart-data-*/
+/.runtime/
+/.venv*/
+/data/
+/output/
+/experimental_results/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
-experimental_results/
+# Local inputs, checkpoint archives, and cloud configuration.
+*.zip
+*.zip.sha256
+*.msgpack
+*.tfrecord*
+events.out.tfevents.*
+cifar-10-*.tar.gz
+clouds.yaml
+clouds.yml
+gpu_budget.json
+authoritative_gpu_budget.json
 
-# Publish completed study reports; keep raw experiments excluded.
-!results/hypothesis_chain_rule_radius_2epoch/
-!results/hypothesis_chain_rule_radius_50epoch/
-!results/hypothesis_chain_rule_radius_50epoch_paired/
-results/**/*.log
-results/**/*.aux
-results/**/*.out
-results/**/*.synctex.gz
-results/**/*.msgpack
-results/**/*.zip
-results/**/*.tar
-results/**/*.tar.gz
+# Historical notebook working directories.
+/repro_notebooks/work/
+/repro_notebooks/runs/
+/repro_notebooks/new_runs/
+/repro_notebooks/debug_bundle*/
+/repro_notebooks/numerical_probe_bundle/
+
+# Raw launcher outputs and curated study packages.
+/results/js2_50epoch/
+/results/colab-smoke*/
+/results/hypothesis*/
+!/results/hypothesis_chain_rule_radius_2epoch/
+!/results/hypothesis_chain_rule_radius_50epoch/
+!/results/hypothesis_chain_rule_radius_50epoch_paired/
+/results/**/*.log
+/results/**/*.aux
+/results/**/*.out
+/results/**/*.synctex.gz
+/results/**/*.tar
+/results/**/*.tar.gz

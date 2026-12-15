@@ -1,88 +1,72 @@
-# SAM: Sharpness-Aware Minimization for Efficiently Improving Generalization
+# SAM Generalization Study
 
-by Pierre Foret, Ariel Kleiner, Hossein Mobahi and Behnam Neyshabur.
+We replicate and extend [Sharpness-Aware Minimization (SAM)](https://openreview.net/forum?id=6Tm1mposlrM) for a USC CSCI 567 research project. The main study asks whether retaining the chain-rule correction through SAM's normalized perturbation changes generalization, and whether a different perturbation radius helps. The original Google Research JAX implementation is the shared model and training reference.
 
+**Team:** Siddharth Magesh, Jairo Céspedes, Mohammad Shaban, and Jiarui Bie.
 
-## SAM in a few words
+## Completed experiments
 
-**Abstract**: In today's heavily overparameterized models, the value of the training loss provides few guarantees on model generalization ability. Indeed, optimizing only the training loss value, as is commonly done, can easily lead to suboptimal model quality. Motivated by the connection between geometry of the loss landscape and generalization---including a generalization bound that we prove here---we introduce a novel, effective procedure for instead simultaneously minimizing loss value and loss sharpness. In particular, our procedure, Sharpness-Aware Minimization (SAM), seeks parameters that lie in neighborhoods having uniformly low loss; this formulation results in a min-max optimization problem on which gradient descent can be performed efficiently. We present empirical results showing that SAM improves model generalization across a variety of benchmark datasets (e.g., CIFAR-{10, 100}, ImageNet, finetuning tasks) and models, yielding novel state-of-the-art performance for several. Additionally, we find that SAM natively provides robustness to label noise on par with that provided by state-of-the-art procedures that specifically target learning with noisy labels.
+| Study | Protocol | Result |
+| --- | --- | --- |
+| [SAM vs. SGD replication](results/js2_50epoch_summary/README.md) | CIFAR-10, WRN-28-10, 50 epochs, seed 0, full training split | Final test error was 3.76% for SAM and 4.37% for SGD. The shortened run reproduced the direction of the original comparison. |
+| [Two-epoch radius calibration](results/hypothesis_chain_rule_radius_2epoch/sam_results_analysis.pdf) | Six pilot runs and twelve paired confirmation runs | Validation selected ρ = 0.01 for both methods. The mean recovery contrast was −1.31 percentage points (95% CI [−12.66, +10.04]). |
+| [50-epoch CR-SAM radius sweep](results/hypothesis_chain_rule_radius_50epoch/sam_chain_rule_radius_50epoch_study.pdf) | Seed 0; SAM at ρ = 0.05 and CR-SAM at 0.05, 0.025, and 0.01 | Validation selected CR-SAM at ρ = 0.05. Final test errors at that radius were 4.42% for CR-SAM and 4.25% for SAM. |
+| [50-epoch paired seed study](results/hypothesis_chain_rule_radius_50epoch_paired/sam_chain_rule_radius_50epoch_paired_study.pdf) | SAM and CR-SAM at ρ = 0.05 for seeds 1, 2, and 3 | The CR-SAM minus SAM test-error gap averaged **+0.02 points** (95% paired CI **[−0.63, +0.67]**). CR-SAM used **2.07×** the mean steady training time. |
+| [SAM vs. input-gradient regularization](results/cifar100_resnet18_sam_igr_100epoch/README.md) | CIFAR-100, ResNet-18, 100 epochs, three paired seeds | Mean clean test accuracy was 77.07% for SAM and 76.43% for SGD. Validation selected a zero IGR penalty. |
+| [Lower-penalty IGR follow-up](results/cifar100_resnet18_igr_lower_lambda/README.md) | Three fresh 100-epoch IGR runs at the validation-selected positive penalty, with reused SAM and SGD references | The selected penalty was 1e-5. Mean test accuracy was 76.65%. Measured input sensitivity fell, and the paired accuracy difference versus SGD remained uncertain. |
 
+The two 50-epoch correction studies use a shared 45,000/5,000 train/validation split. The fixed-radius pairs measure repeatability at ρ = 0.05. The results leave open whether a matched radius sweep across multiple seeds would change the test-error gap. See the [paired seed differences](results/hypothesis_chain_rule_radius_50epoch_paired/tables/paired_seeds.csv), [paired statistics](results/hypothesis_chain_rule_radius_50epoch_paired/tables/paired_statistics.json), and [radius-sweep endpoints](results/hypothesis_chain_rule_radius_50epoch/tables/runs.csv).
 
-|      ![fig](figures/summary_plot.png)    |  ![fig](figures/no_sam.png)   |  ![fig](figures/sam_wide.png)     |
-|:--------------:|:----------:|:----------------------:|
-| Error rate reduction obtained by switching to SAM. Each point is a different dataset / model / data augmentation | A sharp minimum to which a ResNet trained with SGD converged | A wide minimum to which the same ResNet trained with SAM converged. |
+Earlier [momentum SGD](results/momentum_sgd/final_epoch_summary.csv) and [Nesterov](results/nesterov_followup/final_epoch_summary.csv) pilot results, [executed reproduction notebooks](repro_notebooks/), and the separate [PyTorch validation track](https://github.com/Siddharth-magesh/sam-replication/tree/fast-pytorch-sam) document the preliminary work. The published comparisons above use JAX.
 
+## Run the correction studies
 
+Use Linux x86-64 with one visible NVIDIA GPU. The completed runs used an A100 40 GB. The setup script creates an isolated Python 3.8 and CUDA environment for the original JAX stack. To inspect the evidence, use the published reports and tables directly.
 
-## About this repo
+~~~bash
+git clone https://github.com/Siddharth-magesh/sam-replication.git sam-generalization-study
+cd sam-generalization-study
+python3 scripts/setup_legacy.py
 
-This code allows the user to replicate most of the experiments of the paper, including:
+# One-epoch functional check on a reduced training subset.
+bash scripts/run_hypothesis.sh smoke --epochs 1 \
+  --output experimental_results/sam-smoke
+~~~
 
- * Training from scratch Wideresnets and Pyramidnets (with shake shake / shake drop) on CIFAR10/CIFAR100/SVHN/Fashion MNIST, with or without SAM, with or without cutout and AutoAugment.
- * Training Resnets and Efficientnet on Imagenet, with or without SAM or RandAugment.
- * Finetuning Efficientnet from checkpoints trained on Imagenet/JFT on imagenet.
+Select the study you want to reproduce. Each command uses its corresponding config by default.
 
+~~~bash
+# Two-epoch validation calibration and paired confirmation.
+bash scripts/run_hypothesis.sh all \
+  --output experimental_results/radius-2epoch
 
-## How to train from scratch
+# 50-epoch validation-only CR-SAM radius selection at seed 0.
+bash scripts/run_hypothesis.sh focused \
+  --output experimental_results/radius-50epoch-seed0
 
-Once the repo is cloned, experiments can be launched using sam.sam_jax.train.py:
+# Six fresh 50-epoch runs at rho = 0.05, paired by seed.
+bash scripts/run_hypothesis.sh paired50 \
+  --output experimental_results/paired-50epoch-seeds123
+~~~
 
-```
-python3 -m sam.sam_jax.train --dataset cifar10 --model_name WideResnet28x10 \
---output_dir /tmp/my_experiment --image_level_augmentations autoaugment \
---num_epochs 1800 --sam_rho 0.05
-```
+Run one study at a time. Keep the same configuration, source revision, environment, and output directory when resuming a run. The runner records a persistent study deadline and skips finished work. Use a fresh output directory when changing the protocol. The 50-epoch workflows evaluate the official test set after validation selection or the fixed-run checkpoint summaries are frozen.
 
-Note that our code uses all available GPUs/TPUs for training.
+The supervisor writes a report and a sibling `-report.zip` bundle. The default bundle excludes large checkpoints. Use `bash scripts/run_hypothesis.sh report --output PATH` to refresh a report, or `bash scripts/run_hypothesis.sh bundle --output PATH --include-checkpoints` for a full checkpoint backup. The [experiment guide](agent/instructions.md) covers the numerical settings, resumption, and timing definitions.
 
-To see a detailed list of all available flags, run python3 -m sam.sam_jax.train --help.
+The released correction launcher works from the checkout shown above. To invoke the original trainer directly as `python -m sam.sam_jax.train`, clone into a directory named `sam` and run from its parent, following the upstream instructions.
 
-#### Output
+## Repository map
 
-Training curves can be loaded using TensorBoard. TensorBoard events will be
-saved in the output_dir, and their path will contain the learning_rate,
-the weight_decay, rho and the random_seed.
+| Path | Contents |
+| --- | --- |
+| [sam_jax/](sam_jax/) and [autoaugment/](autoaugment/) | Original implementation, models, and augmentation |
+| [experiments/](experiments/) | Correction, replication, and input-gradient experiment runners |
+| [results/](results/) | Published reports, tables, figures, and run provenance |
+| [notebooks/](notebooks/) and [repro_notebooks/](repro_notebooks/) | Correction smoke notebook and earlier executed reproductions |
+| [docs/](docs/README.md) | Result index, run guides, and historical notes |
 
-## Finetuning EfficientNet:
+Runtime environments, dataset caches, raw archives, and checkpoints are kept in ignored local paths. The curated result packages carry the study-specific settings and archived endpoint evidence.
 
-We provide a FLAX checkpoint compatible with our implementation for all checkpoints
-available on [official tensorflow efficientnet implementation](https://github.com/tensorflow/tpu/tree/master/models/official/efficientnet):
+## Attribution
 
-|               |   B0    |  B1   |  B2    |  B3   |  B4   |  B5    | B6 | B7 | B8 |  L2 |
-|----------     |--------  | ------| ------|------ |------ |------ | --- | --- | --- | --- |
-| Baseline preprocessing |  76.7% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b0/checkpoint.tar.gz))   | 78.7% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b1/checkpoint.tar.gz))  | 79.8% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b2/checkpoint.tar.gz)) | 81.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b3/checkpoint.tar.gz)) | 82.5% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b4/checkpoint.tar.gz)) | 83.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckpts/efficientnet-b5/checkpoint.tar.gz)) | | || | |
-| AutoAugment (AA) |  77.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b0/checkpoint.tar.gz))   | 79.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b1/checkpoint.tar.gz))  | 80.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b2/checkpoint.tar.gz)) | 81.6% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b3/checkpoint.tar.gz)) | 82.9% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b4/checkpoint.tar.gz)) | 83.6% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b5/checkpoint.tar.gz)) |  84.0% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b6/checkpoint.tar.gz)) | 84.3% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/ckptsaug/efficientnet-b7/checkpoint.tar.gz))  || |
-| RandAugment (RA) |  |  |  |  |  | 83.7%  ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/randaug/efficientnet-b5-randaug/checkpoint.tar.gz)) |  | 84.7%  ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/randaug/efficientnet-b7-randaug/checkpoint.tar.gz)) |  | |
-| AdvProp + AA | 77.6% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b0/checkpoint.tar.gz)) | 79.6% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b1/checkpoint.tar.gz))  | 80.5% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b2/checkpoint.tar.gz)) | 81.9% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b3/checkpoint.tar.gz)) | 83.3% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b4/checkpoint.tar.gz)) | 84.3% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b5/checkpoint.tar.gz)) | 84.8% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b6/checkpoint.tar.gz)) | 85.2% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b7/checkpoint.tar.gz)) | 85.5% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/advprop/efficientnet-b8/checkpoint.tar.gz))|| |
-| NoisyStudent + RA | 78.8% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b0/checkpoint.tar.gz)) | 81.5% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b1/checkpoint.tar.gz)) | 82.4% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b2/checkpoint.tar.gz)) | 84.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b3/checkpoint.tar.gz)) | 85.3% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b4/checkpoint.tar.gz)) | 86.1% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b5/checkpoint.tar.gz)) | 86.4% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b6/checkpoint.tar.gz)) | 86.9% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-b7/checkpoint.tar.gz)) | - |88.4% ([ckpt](https://storage.googleapis.com/gresearch/sam/efficientnet_checkpoints/noisystudent/efficientnet-l2/checkpoint.tar.gz)) |
-
-<sup>* We report in this table the scores as found [here](https://github.com/tensorflow/tpu/tree/master/models/official/efficientnet). If you use these checkpoints with another codebase, you might obtain some slightly different scores based on the type of accelerator you use and your data processing pipeline (resizing algorithm in particular).</sup>
-
-<sup>* Advprop requires some slight modification of the input pipeline. See [here](https://github.com/tensorflow/tpu/tree/master/models/official/efficientnet) for more details. </sup>
-
-<sup>* Please refer to the README of the [official tensorflow efficientnet implementation](https://github.com/tensorflow/tpu/tree/master/models/official/efficientnet) to see which paper should be cited for which checkpoint.</sup>
-
-Once the checkpoint is downloaded and uncompressed, it can be finetuned on any of the datasets:
-
-```
-python3 -m sam.sam_jax.train --output_dir /tmp/my_finetuning_experiment \
---dataset imagenet --from_pretrained_checkpoint true \
---efficientnet_checkpoint_path /tmp/path_to_efficientnet_checkpoint_to_finetune \
---learning_rate 0.1 --model_name efficientnet-l2-475 --batch_size 512 \
---num_epochs 10 --gradient_clipping 1.0 --label_smoothing 0.1 --sam_rho 0.1
-```
-
-
-## Bibtex
-
-```
-@ARTICLE{2020arXiv201001412F,
-       author = {{Foret}, Pierre and {Kleiner}, Ariel and {Mobahi}, Hossein and {Neyshabur}, Behnam},
-        title = "{Sharpness-Aware Minimization for Efficiently Improving Generalization}",
-         year = 2020,
-          eid = {arXiv:2010.01412},
-       eprint = {2010.01412},
-}
-```
-
-**This is not an official Google product.**
+This is a research fork of [google-research/sam](https://github.com/google-research/sam). Cite [Foret, Kleiner, Mobahi, and Neyshabur, ICLR 2021](https://openreview.net/forum?id=6Tm1mposlrM) for the original method. See [LICENSE](LICENSE) for Apache 2.0 terms and [OWNERS](OWNERS) for the project maintainers.

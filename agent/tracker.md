@@ -31,3 +31,5 @@
 - 2026-12-12 17:47 PST: Added paired50 for six 50-epoch SAM/CR-SAM runs at rho 0.05 on seeds 1, 2, and 3. The focused50 config is unchanged. Each seed pair shares initialization, all six final checkpoints precede test evaluation, and reports include paired seed differences and a 95% t interval. A CPU simulation verified checkpoint restart, resumption, deferred tests, and final reporting. No JS2 training was launched.
 
 - 2026-12-13 PST: Verified and archived the six-run paired study. Added the standalone report, vector figures, verified tables and provenance under results/hypothesis_chain_rule_radius_50epoch_paired. Published shared copies and added the study to v4.tex and its compiled PDF. The mean paired test gap was +0.02 points with a 95% interval from -0.63 to +0.67.
+
+- 2026-12-15 PST — Consolidated the correction studies, SAM–SGD replication, and IGR result packages for publication on `main`. Updated ownership and run guidance and retained the upstream model, trainer, and dependency pins.
