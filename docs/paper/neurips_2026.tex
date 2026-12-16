@@ -91,17 +91,20 @@ full CIFAR-10 training set, 50 epochs per method, and seed~0. The
 of $3.76\%$ for SAM and $4.37\%$ for SGD reproduced the direction of
 the Table~1 comparison under a shorter schedule.
 
-Foret et al.\ omitted $g_2$ to avoid computing a Hessian--vector product
-at each step. Their Appendix~C.4 compares training with and without the
-correction on CIFAR-10 using WRN-$40{\times}2$. Standard SAM achieved
-lower final test error (Figure~4). The two directions were closely
-aligned early in training and less aligned near convergence (Figure~5).
-The ablation gives a result at an unspecified radius, leaving open
-whether the gap changes with $\rho$.
+Foret et al.\ omitted $g_2$ to avoid a Hessian--vector product at each
+step. In Appendix~C.4, omitting the correction yielded lower final
+test error on CIFAR-10 with WRN-$40{\times}2$ (Figure~4). The update
+directions were closely aligned early and less aligned near convergence
+(Figure~5). The ablation leaves open whether that late divergence
+explains the test-error gap and whether the gap changes with $\rho$,
+whose value is unspecified for this comparison.
 
-The perturbation radius controls both the point at which $g_{\mathrm{adv}}$
-is evaluated and the Jacobian that enters $g_2$. At fixed $w$ and minibatch
-with $g\ne0$, let $s=\lVert g\rVert_2$, $u=g/s$, $H=\nabla^2 f(w)$,
+Both methods construct the same perturbation at a given $w$ and
+minibatch. Retaining $g_2$ can change the update direction because it
+accounts for how the perturbation varies with $w$. The radius controls
+both where $g_{\mathrm{adv}}$ is evaluated and the Jacobian in $g_2$.
+At fixed $w$ and minibatch with $g\ne0$, let $s=\lVert g\rVert_2$,
+$u=g/s$, $H=\nabla^2 f(w)$,
 and $P=I-uu^{\mathsf T}$. Differentiating $u=g/s$ gives
 $\mathrm{d}u=P\,\mathrm{d}g/s$. Since $\mathrm{d}g=H\,\mathrm{d}w$,
 we obtain $J_{\widehat\epsilon}(w)=(\rho/s)PH$. With a locally Lipschitz
